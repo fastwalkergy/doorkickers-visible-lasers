@@ -31,9 +31,15 @@ namespace {
 
 const DK2ML_API* g_api = nullptr;
 
-// --- settings: [lasers] in <config dir>\settings.ini ---
+// --- settings: [lasers] in <config dir>\light_blind\settings.ini ---
+// The original era's Lights and Lasers keeps its settings in <config dir>\settings.ini; this version (the light blind
+// fork) keeps its own settings in a subfolder, so the two never overwrite each other. The original's file is only read
+// once on the first run (copied into the new file) and when the player clicks the copy button.
 constexpr const wchar_t* kSection = L"lasers";
-std::wstring g_settingsFile; // empty: defaults only
+constexpr const wchar_t* kSettingsSubdir = L"light_blind";
+std::wstring g_settingsFile;          // <config dir>\light_blind\settings.ini; empty: defaults only
+std::wstring g_originalSettingsFile;  // <config dir>\settings.ini (the original mod's); empty: none
+int g_buttonPlaceholder = 0;          // BUTTON options take no value; the loader wants a pointer
 
 constexpr DWORD kSaveDelayMs = 500; // sliders change every frame while dragged
 bool g_dirty = false;
@@ -176,13 +182,25 @@ void ResetMissionState()
     }
     Units_Clear();
     Lights_MissionStart();
+    Blind_MissionStart();
     Engagement_MissionStart();
 }
 
 void LoadSettings()
 {
     if (g_api->GetConfigDir()[0]) {
-        g_settingsFile = std::wstring(g_api->GetConfigDir()) + L"settings.ini";
+        const std::wstring configDir = g_api->GetConfigDir(); // ends with a separator
+        const std::wstring settingsDir = configDir + kSettingsSubdir;
+        g_originalSettingsFile = configDir + L"settings.ini";
+        g_settingsFile = settingsDir + L"\\settings.ini";
+        CreateDirectoryW(settingsDir.c_str(), nullptr);
+        // First run: start from a copy of the original mod's settings, so the older settings carry over without this
+        // version ever writing into the original's own file.
+        if (GetFileAttributesW(g_settingsFile.c_str()) == INVALID_FILE_ATTRIBUTES &&
+            GetFileAttributesW(g_originalSettingsFile.c_str()) != INVALID_FILE_ATTRIBUTES &&
+            CopyFileW(g_originalSettingsFile.c_str(), g_settingsFile.c_str(), FALSE)) {
+            g_api->Log("settings: started from a copy of the original settings (%ls)", g_originalSettingsFile.c_str());
+        }
         Settings& s = g_settings;
         s.toggleKey = ValidKey(ReadInt(L"toggleKey", s.toggleKey), s.toggleKey);
         s.perUnitLasers = ReadInt(L"perUnitLasers", s.perUnitLasers) != 0;
@@ -200,6 +218,25 @@ void LoadSettings()
         s.lightBackCm = ReadFloat(L"lightBackCm", s.lightBackCm, kBackRange);
         s.lightSideCm = ReadFloat(L"lightSideCm", s.lightSideCm, kSideRange);
         LoadLightStyle(L"light", s.light);
+        s.blindS = ReadFloat(L"blindS", s.blindS, kBlindRange);
+        s.blindPanic = ReadFloat(L"blindPanic", s.blindPanic, kPanicRange);
+        s.blindGlanceMax = static_cast<int>(ReadFloat(L"blindGlanceMax", static_cast<float>(s.blindGlanceMax),
+                                                      kGlanceMaxRange));
+        s.blindTeammates = ReadInt(L"blindTeammates", s.blindTeammates) != 0;
+        s.blindGoggles = ReadInt(L"blindGoggles", s.blindGoggles) != 0;
+        s.blindShout = ReadFloat(L"blindShout", s.blindShout, kShoutRange);
+        s.blindGlancePct = ReadFloat(L"blindGlancePct", s.blindGlancePct, kGlancePctRange);
+        s.blindEyeRadiusM = ReadFloat(L"blindEyeRadiusM", s.blindEyeRadiusM, kEyeRadiusRange);
+        s.blindFaceConeDeg = ReadFloat(L"blindFaceConeDeg", s.blindFaceConeDeg, kFaceConeRange);
+        s.blindSteadyGapS = ReadFloat(L"blindSteadyGapS", s.blindSteadyGapS, kSteadyGapRange);
+        s.blindFalloffNearM = ReadFloat(L"blindFalloffNearM", s.blindFalloffNearM, kFalloffNearRange);
+        s.blindFalloffFarPct = ReadFloat(L"blindFalloffFarPct", s.blindFalloffFarPct, kFalloffFarRange);
+        s.blindPanicMinM = ReadFloat(L"blindPanicMinM", s.blindPanicMinM, kPanicDistRange);
+        s.blindPanicMaxM = ReadFloat(L"blindPanicMaxM", s.blindPanicMaxM, kPanicDistRange);
+        s.blindEyeHeightM = ReadFloat(L"blindEyeHeightM", s.blindEyeHeightM, kEyeHeightRange);
+        s.blindBodyHeightM = ReadFloat(L"blindBodyHeightM", s.blindBodyHeightM, kBodyHeightRange);
+        s.blindMinIntervalS = ReadFloat(L"blindMinIntervalS", s.blindMinIntervalS, kMinIntervalRange);
+        s.blindGlanceWindowS = ReadFloat(L"blindGlanceWindowS", s.blindGlanceWindowS, kGlanceWindowRange);
         LoadBehaviors(L"visible", s.visibleBehaviors);
         LoadBehaviors(L"nvg", s.nvgBehaviors);
         s.behaviorsAtStart = ReadInt(L"behaviorsAtStart", s.behaviorsAtStart) != 0;
@@ -218,6 +255,31 @@ void SaveOption(const DK2ML_Option* option, void*)
     }
 }
 
+// Copies the original mod's settings.ini over this version's settings file and reloads it.
+void ImportOriginalSettings()
+{
+    if (g_originalSettingsFile.empty() || g_settingsFile.empty()) {
+        return;
+    }
+    if (GetFileAttributesW(g_originalSettingsFile.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        g_api->Log("settings: nothing to copy, no %ls", g_originalSettingsFile.c_str());
+        return;
+    }
+    if (!CopyFileW(g_originalSettingsFile.c_str(), g_settingsFile.c_str(), FALSE)) {
+        g_api->Log("settings: couldn't copy %ls into %ls (error %lu)", g_originalSettingsFile.c_str(),
+                   g_settingsFile.c_str(), GetLastError());
+        return;
+    }
+    LoadSettings();
+    Settings_Save(); // also writes the keys the original's file doesn't have
+    g_api->Log("settings: copied the original settings into %ls", g_settingsFile.c_str());
+}
+
+void OnImportOriginal(const DK2ML_Option*, void*)
+{
+    ImportOriginalSettings();
+}
+
 void AddOption(DK2ML_OptionType type, const char* label, const char* tooltip, void* value, float min = 0.0f,
                float max = 0.0f, const char* format = nullptr)
 {
@@ -230,6 +292,13 @@ void AddHeader(const char* label)
 {
     DK2ML_Option header = {sizeof(DK2ML_Option), DK2ML_OPTION_HEADER, label};
     g_api->AddOption(&header);
+}
+
+void AddButton(const char* label, const char* tooltip, void (*onChange)(const DK2ML_Option*, void*))
+{
+    DK2ML_Option button = {sizeof(DK2ML_Option), DK2ML_OPTION_BUTTON, label, tooltip, &g_buttonPlaceholder};
+    button.onChange = onChange;
+    g_api->AddOption(&button);
 }
 
 void AddColorOptions(const char* tooltip, int* color, int* red, int* green, int* blue)
@@ -376,6 +445,69 @@ void AddOptions()
               "Moves the light sideways: right is positive, left negative. For guns without their own light position",
               &g_settings.lightSideCm, kSideRange.min, kSideRange.max, "%.1f cm");
     AddLightStyleOptions("Light style", g_settings.light);
+    AddOption(DK2ML_OPTION_FLOAT, "Light blinds",
+              "How long an enemy stays stunned when the beam runs across its eyes and it looks into the light (the "
+              "state a flashbang puts enemies in); 0 = off. Walls block it and a turned back doesn't count. A steady "
+              "light dazzles once per exposure; the Engagement behavior's Strobe keeps re-dazzling. Strobe light in "
+              "view without the beam on the eyes (a glance) gives the share set below",
+              &g_settings.blindS, kBlindRange.min, kBlindRange.max, "%.2f s");
+    AddOption(DK2ML_OPTION_FLOAT, "Panic fire chance",
+              "Percent chance that a blinded enemy carrying a gun fires wildly in a random direction instead of being "
+              "stunned; 0 = never", &g_settings.blindPanic, kPanicRange.min, kPanicRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_INT, "Glance targets per flash",
+              "How many humans at most a strobe light seen in view (a glance: light in the cone, beam not on the "
+              "eyes) dazzles at once, per the glance window below; 0 = no limit. Direct eye hits are not limited",
+              &g_settings.blindGlanceMax, kGlanceMaxRange.min, kGlanceMaxRange.max, "%.0f");
+    AddOption(DK2ML_OPTION_BOOL, "Light blinds teammates",
+              "Also dazzle the player's own troopers; off: the light only blinds enemies, like the flashbang "
+              "(friendly fire off)", &g_settings.blindTeammates);
+    AddOption(DK2ML_OPTION_BOOL, "Teammates wear goggles",
+              "When teammates are blinded: they wear eye protection, ignore glances and take half the time from a "
+              "direct eye hit; off: teammates are dazzled exactly like enemies", &g_settings.blindGoggles);
+    AddOption(DK2ML_OPTION_FLOAT, "Shout chance",
+              "Percent chance that a dazzled human shouts (a voiceline) when the blind is applied; 0 = silent",
+              &g_settings.blindShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_FLOAT, "Glance blind time",
+              "A glance (strobe in view, beam off the eyes) lasts this percent of a direct eye hit's blind",
+              &g_settings.blindGlancePct, kGlancePctRange.min, kGlancePctRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_FLOAT, "Eye hit radius",
+              "The beam has to pass within this of the eye point to count as an eye hit; wider also makes glancing "
+              "impossible closer to the eyes", &g_settings.blindEyeRadiusM, kEyeRadiusRange.min, kEyeRadiusRange.max,
+              "%.2f m");
+    AddOption(DK2ML_OPTION_FLOAT, "Facing cone",
+              "The human must look within this angle of the light to be blinded; a turned back isn't", &g_settings.blindFaceConeDeg,
+              kFaceConeRange.min, kFaceConeRange.max, "%.0f deg");
+    AddOption(DK2ML_OPTION_FLOAT, "Steady light settles after",
+              "A steady light on a face this long is one exposure: it dazzles once, then the human has adapted", &g_settings.blindSteadyGapS,
+              kSteadyGapRange.min, kSteadyGapRange.max, "%.2f s");
+    AddOption(DK2ML_OPTION_FLOAT, "Full blind within",
+              "Distance from the light where the blind is full strength; it shortens with distance beyond this",
+              &g_settings.blindFalloffNearM, kFalloffNearRange.min, kFalloffNearRange.max, "%.1f m");
+    AddOption(DK2ML_OPTION_FLOAT, "Blind left at range edge",
+              "Percent of the blind left at the light's range edge (distance falloff); 100 = no falloff",
+              &g_settings.blindFalloffFarPct, kFalloffFarRange.min, kFalloffFarRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_FLOAT, "Panic fire distance min",
+              "Panic wild fire: nearest distance from the enemy to the random point it fires at", &g_settings.blindPanicMinM,
+              kPanicDistRange.min, kPanicDistRange.max, "%.1f m");
+    AddOption(DK2ML_OPTION_FLOAT, "Panic fire distance max",
+              "Panic wild fire: farthest distance from the enemy to the random point it fires at", &g_settings.blindPanicMaxM,
+              kPanicDistRange.min, kPanicDistRange.max, "%.1f m");
+    AddOption(DK2ML_OPTION_FLOAT, "Eye height fallback",
+              "Eye height above the feet, used when the game's eye position can't be read", &g_settings.blindEyeHeightM,
+              kEyeHeightRange.min, kEyeHeightRange.max, "%.2f m");
+    AddOption(DK2ML_OPTION_FLOAT, "Glance body height",
+              "Height above the feet of the body point the light cone has to cover for a glance", &g_settings.blindBodyHeightM,
+              kBodyHeightRange.min, kBodyHeightRange.max, "%.2f m");
+    AddOption(DK2ML_OPTION_FLOAT, "Strobe re-dazzle interval",
+              "Minimum time between two re-dazzles of the same human by a strobing light", &g_settings.blindMinIntervalS,
+              kMinIntervalRange.min, kMinIntervalRange.max, "%.2f s");
+    AddOption(DK2ML_OPTION_FLOAT, "Glance budget window",
+              "Glance targets per flash counts per this many seconds (a new window starts when it ends)",
+              &g_settings.blindGlanceWindowS, kGlanceWindowRange.min, kGlanceWindowRange.max, "%.2f s");
+    AddButton("Copy the original mod's settings",
+              "Copies the original era's Lights and Lasers settings.ini into this version's new settings file "
+              "(light_blind\\settings.ini) and reloads it",
+              OnImportOriginal);
 
     AddHeader("Engagement behavior");
     AddOption(
@@ -488,6 +620,24 @@ void Settings_Save()
     out.Float(L"lightBackCm", s.lightBackCm);
     out.Float(L"lightSideCm", s.lightSideCm);
     SaveLightStyle(out, L"light", s.light);
+    out.Float(L"blindS", s.blindS);
+    out.Float(L"blindPanic", s.blindPanic);
+    out.Float(L"blindGlanceMax", static_cast<float>(s.blindGlanceMax));
+    out.Int(L"blindTeammates", s.blindTeammates);
+    out.Int(L"blindGoggles", s.blindGoggles);
+    out.Float(L"blindShout", s.blindShout);
+    out.Float(L"blindGlancePct", s.blindGlancePct);
+    out.Float(L"blindEyeRadiusM", s.blindEyeRadiusM);
+    out.Float(L"blindFaceConeDeg", s.blindFaceConeDeg);
+    out.Float(L"blindSteadyGapS", s.blindSteadyGapS);
+    out.Float(L"blindFalloffNearM", s.blindFalloffNearM);
+    out.Float(L"blindFalloffFarPct", s.blindFalloffFarPct);
+    out.Float(L"blindPanicMinM", s.blindPanicMinM);
+    out.Float(L"blindPanicMaxM", s.blindPanicMaxM);
+    out.Float(L"blindEyeHeightM", s.blindEyeHeightM);
+    out.Float(L"blindBodyHeightM", s.blindBodyHeightM);
+    out.Float(L"blindMinIntervalS", s.blindMinIntervalS);
+    out.Float(L"blindGlanceWindowS", s.blindGlanceWindowS);
     SaveBehaviors(out, L"visible", s.visibleBehaviors);
     SaveBehaviors(out, L"nvg", s.nvgBehaviors);
     out.Int(L"behaviorsAtStart", s.behaviorsAtStart);
@@ -599,6 +749,7 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API* api, const DK2ML_PluginInfo*)
         api->Log("neither ImGui::Button nor ImGui::ButtonEx (or Separator/SeparatorEx) in this game build");
         return 2;
     }
+    Blind_LogStatus();
     if (!Lasers_Init(api) || !Lights_Init(api) || !Engagement_Init(api)) {
         return 3;
     }

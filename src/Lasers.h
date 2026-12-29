@@ -69,6 +69,21 @@ constexpr Range kConeStrengthRange{0.1f, 2.0f};
 constexpr Range kHoldRange{0.25f, 5.0f};    // s
 constexpr Range kStrobeRange{2.0f, 15.0f};  // Hz
 constexpr Range kSettleRange{0.0f, 2.0f};   // s
+constexpr Range kBlindRange{0.0f, 5.0f};    // s
+constexpr Range kPanicRange{0.0f, 100.0f};  // %
+constexpr Range kGlanceMaxRange{0.0f, 8.0f}; // targets per glance window; 0 = no limit
+constexpr Range kShoutRange{0.0f, 100.0f};  // %
+constexpr Range kGlancePctRange{0.0f, 100.0f};   // % of the eye-hit time
+constexpr Range kEyeRadiusRange{0.05f, 1.0f};    // m
+constexpr Range kFaceConeRange{10.0f, 180.0f};   // degrees
+constexpr Range kSteadyGapRange{0.1f, 5.0f};     // s
+constexpr Range kFalloffNearRange{0.0f, 25.0f};  // m
+constexpr Range kFalloffFarRange{0.0f, 100.0f};  // %
+constexpr Range kPanicDistRange{1.0f, 30.0f};    // m
+constexpr Range kEyeHeightRange{1.2f, 2.0f};      // m
+constexpr Range kBodyHeightRange{0.2f, 2.0f};     // m
+constexpr Range kMinIntervalRange{0.05f, 2.0f};   // s
+constexpr Range kGlanceWindowRange{0.05f, 2.0f};  // s
 
 // IR lasers show only in the NVG view, visible ones only outside it, the light in both.
 enum Kind { kVisibleLaser, kIrLaser, kLight, kBehaviors, kKindCount };
@@ -106,6 +121,24 @@ struct Settings {
     float lightBackCm = 4.0f;
     float lightSideCm = 3.5f;
     LightStyle light;
+    float blindS = 1.5f;     // seconds an enemy the light shines on stays stunned; 0 = off
+    float blindPanic = 60.0f; // % chance a blinded enemy with a gun fires wildly in a random direction instead of stunned
+    int blindGlanceMax = 2;   // most targets dazzled by a glance (strobe in view, off the eyes) per 300 ms; 0 = no limit
+    bool blindTeammates = false; // also blind the player's own troopers; off: enemies only, like the flashbang
+    bool blindGoggles = true; // teammates wear goggles: they ignore glances and take half the time from an eye hit
+    float blindShout = 50.0f; // % chance a dazzled human shouts (voiceline) when the blind is applied
+    float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
+    float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
+    float blindFaceConeDeg = 60.0f;  // the human must look within this angle of the light; a turned back isn't blinded
+    float blindSteadyGapS = 0.5f;    // a steady light on a face this long is one exposure (one dazzle)
+    float blindFalloffNearM = 2.0f;  // full blind within this distance from the light
+    float blindFalloffFarPct = 40.0f; // % of the blind left at the light's range edge
+    float blindPanicMinM = 4.0f;     // panic wild fire: target distance from the enemy, min / max
+    float blindPanicMaxM = 12.0f;
+    float blindEyeHeightM = 1.8f;    // fallback eye height above the origin when the game's eye position is missing
+    float blindBodyHeightM = 1.0f;   // body point height above the origin the light cone has to cover for a glance
+    float blindMinIntervalS = 0.2f;  // minimum time between re-dazzles of the same human (strobe)
+    float blindGlanceWindowS = 0.3f; // glance budget window: Glance targets per flash counts per this many seconds
     Behaviors visibleBehaviors{false, true, kBehaviorStrobe, false, true, 0.15f, 1.0f, 5.0f}; // without night vision
     Behaviors nvgBehaviors{true, false, kBehaviorSteady, false, true, 0.15f, 0.75f};          // with night vision
     bool behaviorsAtStart = false;
@@ -155,6 +188,13 @@ void Lights_Show(void* human, const LightStyle& style, const game::Vector3& from
 void Lights_Hide(void* human);
 void Lights_Remove(void* human); // trooper dead or deleted
 void Lights_MissionStart();
+
+// --- gameplay/Blind.cpp ---
+// Enemies facing the light's cone (and in its line of sight) get the game's own stun state, as from a flashbang.
+// Steady light: one dazzle per exposure. Engagement behavior's strobe: re-dazzles while it shines on the face.
+void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style);
+void Blind_MissionStart();
+void Blind_LogStatus(); // init: logs whether the server names resolved
 
 // --- lasers/Engagement.cpp ---
 bool Engagement_Init(const DK2ML_API* api);

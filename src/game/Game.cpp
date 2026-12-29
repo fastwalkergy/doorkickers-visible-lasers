@@ -26,6 +26,8 @@ dk2ml::Fn<void(void*, const Vector3*, const Matrix3*, float)> Entity_Common_SetT
 dk2ml::Fn<void*(void*, const char*, const void*, bool)> GameClient_CreateRuntimeEntity{
     "GameClient::CreateRuntimeEntity"};
 dk2ml::Fn<void(void*)> Light_Client_Init{"Light_Client::Init"};
+dk2ml::Fn<bool(void*, Vector3*, Vector3*)> Human_Client_GetEyePos{"?GetEyePos@Human_Client@@QEBA_NAEAVVector3@@0@Z",
+                                                                  dk2ml::Optional};
 dk2ml::Fn<bool(const Vector3*, const Vector3*, float, const void*, uint32_t, bool)> GameCommon_HasLineOfSight{
     "?HasLineOfSight@GameCommon@@SA_NAEBVVector3@@0MPEBVEntity_Common@@I_N@Z"};
 
@@ -103,6 +105,21 @@ dk2ml::Field<const char*> HashedString_m_pString{"HashedString", "m_pString"};
 
 dk2ml::Field<void*> GameGUI_m_pChatBox{"GameGUI", "m_pChatBox"};
 dk2ml::Field<bool> GUI_Item_m_hidden{"GUI::Item", "m_hidden"};
+
+// light blinding: the server-side stun a flashbang applies
+dk2ml::Fn<void(void*, int)> Human_Server_CmdStun{"?CmdStun@Human_Server@@QEAAXH@Z", dk2ml::Optional};
+dk2ml::Global<void*> g_pGameServer{"g_pGameServer", dk2ml::Optional};
+dk2ml::Fn<void*(void*, uint32_t)> GameServer_GetEntityHuman{
+    "??$GetEntity@VHuman_Server@@@GameServer@@QEAAPEAVHuman_Server@@I@Z", dk2ml::Optional};
+dk2ml::Fn<void*(void*, int, void*, void*)> Human_Server_CreateQueueCommand{
+    "?CreateQueueCommand@Human_Server@@AEAAPEAUsCommand@1@W4eHumanCommand@@P81@EAA_NAEAU21@@Z2@Z", dk2ml::Optional};
+dk2ml::Fn<void*(void*, void*)> Human_Server_ProcessCmdShootFirearmProjectile{
+    "?ProcessCmdShootFirearmProjectile@Human_Server@@AEAA_NAEAUsCommand@1@@Z", dk2ml::Optional};
+dk2ml::Fn<void*(void*, int)> Human_Server_TryFindQueuedCommand{
+    "?TryFindQueuedCommand@Human_Server@@AEAAPEAUsCommand@1@W4eHumanCommand@@@Z", dk2ml::Optional};
+dk2ml::Enum HUMAN_CMD_SHOOT_FIREARM_PROJECTILE{"eHumanCommand", "HUMAN_CMD_SHOOT_FIREARM_PROJECTILE", dk2ml::Optional};
+dk2ml::Fn<void(void*)> Human_Server_CmdPinned{"Human_Server::CmdPinned", dk2ml::Optional};
+dk2ml::Fn<void(void*, const char*, bool)> Human_Client_PlayVoiceline{"Human_Client::PlayVoiceline", dk2ml::Optional};
 
 // enum values
 dk2ml::Enum CGAMESTATE_RUNNING{"GameClient::eCGameState", "CGAMESTATE_RUNNING"};
