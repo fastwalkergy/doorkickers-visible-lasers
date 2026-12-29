@@ -1,9 +1,40 @@
 <Mod
-	title="era&apos;s Lights and Lasers"
-	description="Visible lasers and more."
+	title="era&apos;s Lights and Lasers (Light Blind)"
+	description="[b]era&apos;s Lights and Lasers[/b], with tactical lights that actually blind.
+
+Visible lasers, IR lasers, tactical lights, per-gun laser/light origins, colors and the Engagement behavior (lights/lasers on or strobing while aiming and shooting) are all still here and configurable in the Modloader menu.
+
+[h1]Light blinding[/h1]
+Shine a tactical light into an enemy&apos;s eyes and it applies the game&apos;s own flashbang stun:
+[list]
+[*] [b]Steady light[/b]: dazzles once per exposure (the enemy squints and turns away). The Engagement behavior&apos;s [b]Strobe[/b] keeps re-dazzling while the beam stays on the eyes.
+[*] [b]Glance[/b]: a strobing light seen in view without the beam on the eyes gives a share of the blind, limited to a few targets per flash window.
+[*] Walls block it, a turned back isn&apos;t blinded, and the blind shortens with distance (full duration within 2 m, 40% left at the light&apos;s range edge by default).
+[*] [b]Panic fire[/b]: a blinded enemy holding a gun has a chance to fire wildly in a random direction instead of freezing (60% by default).
+[*] [b]Shout[/b]: a chance to shout a pinned-down voiceline when blinded (50% by default).
+[*] [b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
+[/list]
+Blinding is 1.5 s by default; set [b]Light blinds[/b] to 0 to turn it off. Duration, glance share and per-flash target cap, facing cone, eye-hit radius, steady exposure time, distance falloff, strobe re-dazzle interval, panic fire chance and distance, shout chance, teammate blinding and goggles are all adjustable in the Modloader settings.
+
+[h1]Settings[/h1]
+This version keeps its own settings in [b]light_blind\settings.ini[/b] inside the Modloader config folder, so it never overwrites the original mod&apos;s settings.ini. On first run it starts from a copy of the original mod&apos;s settings; the [b]Copy the original mod&apos;s settings[/b] button re-imports them at any time.
+
+[h1]Installation[/h1]
+[quote]
+Needs the Door Kickers 2 Modloader (dk2ml): https://github.com/gabrweu/doorkickers-modloader/releases
+
+After enabling the mod you must quit the game completely and start it again. The restart option in the Mods menu does not load DLL mods.
+[/quote]
+Do not enable this together with the original era&apos;s Lights and Lasers: they hook the same game code, so keep only one of them enabled.
+
+[b]Credits:[/b] original mod and code by era (gabrweu): https://github.com/gabrweu/doorkickers-visible-lasers. This fork adds the light blinding feature on top of it."
 	author="era"
 	tags="Other"
-	changeNotes=""
+	changeNotes="Light Blind fork
+- Tactical lights now stun enemies looking into them: steady light dazzles once per exposure, strobe re-dazzles, glances and distance falloff supported
+- Panic fire: blinded gunmen can fire wildly in a random direction instead of being stunned
+- Optional teammate blinding with a goggles rule (ignore glances, half duration on a direct eye hit)
+- Add Modloader options for all blinding settings; settings now live in light_blind\settings.ini with a button to copy the original mod's settings"
 	languageMod=""
-	gameVersion="113"
+	gameVersion="116"
 />
