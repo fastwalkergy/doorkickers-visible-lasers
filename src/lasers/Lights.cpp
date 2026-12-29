@@ -1,6 +1,6 @@
 // Tactical lights: a stock "Light Spot" per trooper plus the mod's glow and cone sprites (mod/entities/dk2ml_vlasers.xml),
 // made on first use and placed every frame from the laser beam (Lasers.cpp), with a brightness flicker on top.
-// Client-side: the AI doesn't see them.
+// The light itself is client-side: the AI doesn't see it. While it's on, enemies in its cone are stunned by Blind.cpp.
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -328,6 +328,7 @@ void Lights_Show(void* human, const LightStyle& style, const game::Vector3& from
 
     if (void* spot = Get(tracked, kSpot, true)) {
         ShowSpot(spot, style, from, aim, level);
+        Blind_Update(human, from, aim, style);
     }
     if (void* glow = Get(tracked, kGlow, style.glow)) {
         if (style.glow) {
