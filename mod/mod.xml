@@ -27,8 +27,8 @@ After enabling the mod you must quit the game completely and start it again. The
 [/quote]
 Do not enable this together with the original era&apos;s Lights and Lasers: they hook the same game code, so keep only one of them enabled.
 
-[b]Credits:[/b] original mod and code by era (gabrweu): https://github.com/gabrweu/doorkickers-visible-lasers. This fork adds the light blinding feature on top of it."
-	author="era"
+[b]Credits:[/b] original mod and code by era (gabrweu): https://github.com/gabrweu/doorkickers-visible-lasers. Light Blind fork by GYXS (孤影): https://github.com/fastwalkergy/doorkickers-visible-lasers."
+	author="GYXS (孤影)"
 	tags="Other"
 	changeNotes="Light Blind fork
 - Tactical lights now stun enemies looking into them: steady light dazzles once per exposure, strobe re-dazzles, glances and distance falloff supported

@@ -12,8 +12,8 @@
 #include "game/Game.h"
 
 // Keep gameVersion in step with mod.xml.
-DK2ML_PLUGIN_MANIFEST(1, "era's Lights and Lasers", PLUGIN_VERSION, "era",
-                      "https://github.com/gabrweu/doorkickers-visible-lasers", 113);
+DK2ML_PLUGIN_MANIFEST(1, "era's Lights and Lasers", PLUGIN_VERSION, "gyxs",
+                      "https://github.com/fastwalkergy/doorkickers-visible-lasers", 116);
 
 // clang-format off
 const ColorPreset kColorPresets[kColorPresetCount] = {
