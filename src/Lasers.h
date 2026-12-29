@@ -126,6 +126,7 @@ struct Settings {
     int blindGlanceMax = 2;   // most targets dazzled by a glance (strobe in view, off the eyes) per 300 ms; 0 = no limit
     bool blindTeammates = false; // also blind the player's own troopers; off: enemies only, like the flashbang
     bool blindGoggles = true; // teammates wear goggles: they ignore glances and take half the time from an eye hit
+    bool blindBackAlert = true; // a light on a turned back alerts the enemy (it investigates the light)
     float blindShout = 50.0f; // % chance a dazzled human shouts (voiceline) when the blind is applied
     float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
     float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
@@ -188,6 +189,8 @@ void Lights_Show(void* human, const LightStyle& style, const game::Vector3& from
 void Lights_Hide(void* human);
 void Lights_Remove(void* human); // trooper dead or deleted
 void Lights_MissionStart();
+void Lights_PlaySwitchSound(); // the weapon light's toggle click (a one-shot runtime SoundEmitter)
+void Lights_AutoStrobe(void* human, bool strobing); // engagement strobe on/off transition click
 
 // --- gameplay/Blind.cpp ---
 // Enemies facing the light's cone (and in its line of sight) get the game's own stun state, as from a flashbang.
@@ -209,8 +212,8 @@ bool Units_On(void* human, Kind kind); // always true while perUnitLasers is off
 bool Units_OnId(uint32_t id, Kind kind);
 void* Units_Human(uint32_t id); // or null
 void Units_Toggle(uint32_t id, Kind kind);
-void Units_ToggleSelected(bool light); // the kind in view
-void Units_ToggleAll(bool light);      // the kind in view, all the local player's troopers
+bool Units_ToggleSelected(bool light); // the kind in view; true if a trooper was toggled
+bool Units_ToggleAll(bool light);      // the kind in view, all the local player's troopers; true if any
 void Units_SetAll(Kind kind, bool on); // also troopers that appear later
 bool Units_AnyOn(Kind kind);           // any of the local player's troopers
 void Units_SetPerUnit(bool perUnit); // sets Settings::perUnitLasers, carrying the on/off state over

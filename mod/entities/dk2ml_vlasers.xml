@@ -18,4 +18,11 @@
 		<Light type="Point" colorMultiplier="0" radiusMeters="0.05"/>
 	</Entity>
 
+	<!-- the weapon light's switch click: a one-shot SoundEmitter the plugin creates on every light toggle.
+	     min/max attenuation at 1000 m: always heard at full volume, like the stock timebomb sound emitters. -->
+	<Entity name="dk2ml_vlasers_switch_sfx" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
+		<PhysicalParams solid="false"/>
+		<SoundEmitter soundID="dk2ml_vlasers_light_switch" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
+	</Entity>
+
 </Entities>

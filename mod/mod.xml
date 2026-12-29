@@ -1,25 +1,58 @@
 <Mod
-	title="era&apos;s Lights and Lasers (Light Blind)"
-	description="[b]era&apos;s Lights and Lasers[/b], with tactical lights that actually blind.
+	title="era's Lights and Lasers (Light Blind)"
+	description="[b]era's Lights and Lasers：Light Blind 改版[/b] —— 让战术灯真正能致盲敌人。
+
+保留原版全部功能：可见激光、红外激光、战术灯、按枪械自定义激光/灯光位置与颜色，以及交战行为（瞄准与射击时自动开激光、开灯或频闪），所有选项仍可在 Modloader 菜单中调整。
+
+[h1]灯光致盲[/h1]
+用战术灯直射敌人眼睛会触发原版闪光弹的眩晕效果：
+[list]
+[*][b]常亮灯光[/b]：每次暴露致盲一次（敌人眯眼并转头避开）；交战行为的[b]频闪[/b]会在光束持续照眼时反复致盲。
+[*][b]余光[/b]：频闪灯光出现在视野中但光束未命中眼睛时，会造成部分致盲，每次闪光窗口内限定目标数量。
+[*]墙体可阻挡，背对时不会被致盲；致盲时长随距离衰减（默认 2 米内满时长，射程边缘剩 40%）。
+[*][b]背身惊动[/b]：灯光照到背对的敌人时会惊动它，使其转身调查灯光来源（可在设置中关闭）。
+[*][b]惊慌乱射[/b]：被致盲且持枪的敌人有概率朝随机方向胡乱射击，而不是僵住（默认 60%）。
+[*][b]喊叫[/b]：被致盲时有概率喊出台词（默认 50%）。
+[*][b]队友[/b]：默认关闭，灯光只致盲敌人；开启后可让队友佩戴护目镜，免疫余光且直射眼睛时长减半。
+[/list]
+默认致盲时长 1.5 秒，将[b]灯光致盲（Light blinds）[/b]设为 0 可关闭。致盲时长、余光比例与目标上限、受光朝向角、眼睛命中半径、常亮适应时间、距离衰减、频闪重复致盲间隔、惊慌乱射概率与距离、喊叫概率、背身惊动、队友致盲与护目镜均可在设置中调整。
+灯光开关（快捷键/按钮）以及交战行为自动爆闪的开始与结束时都会播放开关提示音；持续频闪期间不会重复播放。
+
+[h1]Settings / 设置[/h1]
+本改版使用自己的设置文件 [b]light_blind\settings.ini[/b]（位于 Modloader 配置目录），不会覆盖原版模组的 settings.ini。首次运行时会从原版设置复制一份；[b]Copy the original mod's settings / 复制原版模组的设置[/b] 按钮可随时重新导入。
+
+[h1]Installation / 安装[/h1]
+[quote]
+需要 Door Kickers 2 Modloader (dk2ml)：https://github.com/gabrweu/doorkickers-modloader/releases
+
+启用模组后必须完全退出游戏再重新启动；模组菜单里的重启选项不会加载 DLL 模组。
+[/quote]
+不要与原版 era's Lights and Lasers 同时启用：它们 Hook 同一段游戏代码，只保留其中一个。
+
+[b]Credits / 致谢：[/b]原版模组与代码作者 era (gabrweu)：https://github.com/gabrweu/doorkickers-visible-lasers。Light Blind 改版作者 GYXS (孤影)：https://github.com/fastwalkergy/doorkickers-visible-lasers。
+
+[b]English[/b]
+[b]era's Lights and Lasers[/b], with tactical lights that actually blind.
 
 Visible lasers, IR lasers, tactical lights, per-gun laser/light origins, colors and the Engagement behavior (lights/lasers on or strobing while aiming and shooting) are all still here and configurable in the Modloader menu.
 
 [h1]Light blinding[/h1]
 Shine a tactical light into an enemy&apos;s eyes and it applies the game&apos;s own flashbang stun:
 [list]
-[*] [b]Steady light[/b]: dazzles once per exposure (the enemy squints and turns away). The Engagement behavior&apos;s [b]Strobe[/b] keeps re-dazzling while the beam stays on the eyes.
-[*] [b]Glance[/b]: a strobing light seen in view without the beam on the eyes gives a share of the blind, limited to a few targets per flash window.
-[*] Walls block it, a turned back isn&apos;t blinded, and the blind shortens with distance (full duration within 2 m, 40% left at the light&apos;s range edge by default).
-[*] [b]Panic fire[/b]: a blinded enemy holding a gun has a chance to fire wildly in a random direction instead of freezing (60% by default).
-[*] [b]Shout[/b]: a chance to shout a pinned-down voiceline when blinded (50% by default).
-[*] [b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
+[*][b]Steady light[/b]: dazzles once per exposure (the enemy squints and turns away). The Engagement behavior&apos;s [b]Strobe[/b] keeps re-dazzling while the beam stays on the eyes.
+[*][b]Glance[/b]: a strobing light seen in view without the beam on the eyes gives a share of the blind, limited to a few targets per flash window.
+[*]Walls block it, a turned back isn&apos;t blinded, and the blind shortens with distance (full duration within 2 m, 40% left at the light&apos;s range edge by default).
+[*][b]Back-lit alert[/b]: a light that covers an enemy&apos;s turned back alerts it and it turns to investigate the light (can be turned off in the settings).
+[*][b]Panic fire[/b]: a blinded enemy holding a gun has a chance to fire wildly in a random direction instead of freezing (60% by default).
+[*][b]Shout[/b]: a chance to shout a pinned-down voiceline when blinded (50% by default).
+[*][b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
 [/list]
-Blinding is 1.5 s by default; set [b]Light blinds[/b] to 0 to turn it off. Duration, glance share and per-flash target cap, facing cone, eye-hit radius, steady exposure time, distance falloff, strobe re-dazzle interval, panic fire chance and distance, shout chance, teammate blinding and goggles are all adjustable in the Modloader settings.
+Blinding is 1.5 s by default; set [b]Light blinds[/b] to 0 to turn it off. Duration, glance share and per-flash target cap, facing cone, eye-hit radius, steady exposure time, distance falloff, strobe re-dazzle interval, panic fire chance and distance, shout chance, back-lit alert, teammate blinding and goggles are all adjustable in the Modloader settings.
+Turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; continuous strobing stays silent.
 
 [h1]Settings[/h1]
 This version keeps its own settings in [b]light_blind\settings.ini[/b] inside the Modloader config folder, so it never overwrites the original mod&apos;s settings.ini. On first run it starts from a copy of the original mod&apos;s settings; the [b]Copy the original mod&apos;s settings[/b] button re-imports them at any time.
 
-[h1]Installation[/h1]
 [quote]
 Needs the Door Kickers 2 Modloader (dk2ml): https://github.com/gabrweu/doorkickers-modloader/releases
 
@@ -30,11 +63,12 @@ Do not enable this together with the original era&apos;s Lights and Lasers: they
 [b]Credits:[/b] original mod and code by era (gabrweu): https://github.com/gabrweu/doorkickers-visible-lasers. Light Blind fork by GYXS (孤影): https://github.com/fastwalkergy/doorkickers-visible-lasers."
 	author="GYXS (孤影)"
 	tags="Other"
-	changeNotes="Light Blind fork
-- Tactical lights now stun enemies looking into them: steady light dazzles once per exposure, strobe re-dazzles, glances and distance falloff supported
-- Panic fire: blinded gunmen can fire wildly in a random direction instead of being stunned
-- Optional teammate blinding with a goggles rule (ignore glances, half duration on a direct eye hit)
-- Add Modloader options for all blinding settings; settings now live in light_blind\settings.ini with a button to copy the original mod's settings"
+	changeNotes="Light Blind fork / Light Blind 改版
+- 灯光致盲：常亮每次暴露致盲一次，频闪持续致盲，支持余光与距离衰减 / Tactical lights stun enemies: steady dazzles once per exposure, strobe re-dazzles, glances and distance falloff supported
+- 背身被照时惊动敌人（可设置） / Back-lit enemies are alerted and investigate the light (adjustable)
+- 灯光开关与交战自动爆闪开始/结束的开关提示音，持续频闪不重复播放 / Switch click on light toggles and when the automatic engagement strobe starts or stops; continuous strobe stays silent
+- 惊慌乱射、喊叫、队友致盲与护目镜选项 / Panic fire, shouts, optional teammate blinding with goggles
+- 所有致盲相关设置均可在 Modloader 菜单调整；设置保存在 light_blind\settings.ini，并可一键复制原版设置 / Modloader options for all blinding settings; settings live in light_blind\settings.ini with a button to copy the original mod's settings"
 	languageMod=""
 	gameVersion="116"
 />

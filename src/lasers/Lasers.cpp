@@ -227,6 +227,9 @@ int UpdatePre(DK2ML_Regs* regs, void*)
                     Units_On(human, kBehaviors) && Engagement_Active(human, behaviors);
     bool laserOn = Shown(human, MakeKind(false, irView), Guns_HasLaser(human), engaging, behaviors);
     bool lightOn = Shown(human, kLight, Guns_HasLight(human), engaging, behaviors);
+    bool wantedLight = Settings_On(kLight) && Units_On(human, kLight);
+    Lights_AutoStrobe(human, Guns_HasLight(human) && engaging && behaviors.onLight &&
+                                 behaviors.mode == kBehaviorStrobe && (wantedLight || !behaviors.onlyIfOn));
     bool need = laserOn || lightOn;
     uint64_t state =
         (*night ? kWasNight : 0) | (*nvg ? kWasNvg : 0) | (laserOn ? kLaserOn : 0) | (lightOn ? kLightOn : 0);

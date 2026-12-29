@@ -46,6 +46,8 @@ extern dk2ml::Fn<bool(const Vector3* eye, const Vector3* dir, float fovDeg, cons
                       bool corners)>
     GameCommon_HasLineOfSight;
 extern dk2ml::Fn<void(void* light)> Light_Client_Init;
+// a runtime SoundEmitter template (the weapon light's switch click); CreateRuntimeEntity doesn't call Init
+extern dk2ml::Fn<void(void*)> SoundEmitter_Client_Init;
 // (eye position, look-at point); filled even when it returns false
 extern dk2ml::Fn<bool(void*, Vector3*, Vector3*)> Human_Client_GetEyePos;
 
@@ -131,6 +133,7 @@ extern dk2ml::Field<bool> GUI_Item_m_hidden;
 // ms; ignores <= 150; sets m_stunnedUntil = max(m_stunnedUntil, server game time + ms) and stops the human's commands
 extern dk2ml::Fn<void(void*, int)> Human_Server_CmdStun;
 extern dk2ml::Global<void*> g_pGameServer;
+extern dk2ml::Fn<void(void*, const void*)> AI_Brain_AddEvent; // AI::Brain::AddEvent(const sAwarenessEvent&)
 extern dk2ml::Fn<void*(void*, uint32_t)> GameServer_GetEntityHuman; // GameServer::GetEntity<Human_Server>(id)
 // panic fire: what the AI uses to shoot. CreateQueueCommand(cmd, process fn, second fn); the address of the shoot
 // process function is only passed along. sCommand fields used: +0x10 and +0x1c Vector3 points, +0x58 AI index, +4 state

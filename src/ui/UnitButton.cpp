@@ -91,7 +91,11 @@ int GetState(uint32_t trooperId, void* user)
 
 void Clicked(uint32_t trooperId, void* user)
 {
-    Units_Toggle(trooperId, static_cast<const Toggle*>(user)->kind);
+    Kind kind = static_cast<const Toggle*>(user)->kind;
+    Units_Toggle(trooperId, kind);
+    if (kind == kLight) {
+        Lights_PlaySwitchSound();
+    }
 }
 
 } // namespace

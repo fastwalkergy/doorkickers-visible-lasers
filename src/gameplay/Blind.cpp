@@ -46,7 +46,23 @@ PanicCheck g_panicCheck; // the last queued panic command, checked once after kP
 struct Exposed {
     int lastLitMs = 0;  // last frame the light was on the enemy's face
     int lastStunMs = 0; // last CmdStun / panic fire call
+    int lastBackMs = -1000000; // last frame the light was on the enemy's back
 };
+
+// AI::sAwarenessEvent (PDB: 64 bytes) and the values of a loud gunshot's event in Human_Server/Firearm::Fire.
+struct AwarenessEvent {
+    int type;
+    int subType;
+    uint32_t emitterId;
+    uint32_t reserved;
+    void* emitter;
+    void* item;
+    game::Vector3 location;
+    float radius;
+    game::Vector3 v2;
+    float tail;
+};
+static_assert(sizeof(AwarenessEvent) == 64);
 
 std::unordered_map<uint32_t, Exposed> g_exposed; // by enemy entity id, client game time
 std::mt19937 g_rng{std::random_device{}()};
@@ -163,6 +179,56 @@ bool LooksAtLight(void* enemy, float toLightX, float toLightZ)
     return cosine >= std::cos(std::clamp(g_settings.blindFaceConeDeg, 1.0f, 180.0f) * kPi / 180.0f);
 }
 
+constexpr int kBrainOffset = 0x14c0; // Human_Server::m_pBrain (PDB)
+constexpr int kEventHearCombat = 10; // AI::eEventType, the one a loud gunshot emits
+constexpr int kEventEquip = 7;       // AI::eEventSubtype::ST_EQUIPMENT
+
+// A light on a turned back: feed the enemy the same event a loud gunshot gives (Normal Guy: becomeAlerted +
+// investigate), aimed at the light, once per exposure.
+void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& from, const game::Vector3& direction,
+               float halfWidthCos, float range, bool eyeHit, int now)
+{
+    if (!game::AI_Brain_AddEvent) {
+        return;
+    }
+    const game::Vector3& origin = game::Entity_Common_m_origin(enemy);
+    game::Vector3 toBody{origin.x - from.x, origin.y + std::clamp(g_settings.blindBodyHeightM, 0.0f, 5.0f) - from.y,
+                         origin.z - from.z};
+    float bodyLength = std::sqrt(toBody.x * toBody.x + toBody.y * toBody.y + toBody.z * toBody.z);
+    if (bodyLength < 1e-3f ||
+        (!eyeHit && (bodyLength > range ||
+                     (toBody.x * direction.x + toBody.y * direction.y + toBody.z * direction.z) / bodyLength <
+                         halfWidthCos))) {
+        return; // the beam doesn't cover the body
+    }
+    const uint32_t id = game::Entity_Common_m_id(enemy);
+    Exposed& exposed = g_exposed[id];
+    const int gapMs = static_cast<int>(std::clamp(g_settings.blindSteadyGapS, 0.0f, 10.0f) * 1000.0f);
+    const bool newExposure = now < exposed.lastBackMs || now - exposed.lastBackMs > gapMs;
+    exposed.lastBackMs = now;
+    if (!newExposure) {
+        return;
+    }
+    game::Vector3 toBodyDir{toBody.x / bodyLength, toBody.y / bodyLength, toBody.z / bodyLength};
+    uint32_t visionBlock = static_cast<uint32_t>(game::COL_VISION_BLOCK.Get());
+    if (!game::GameCommon_HasLineOfSight(&from, &toBodyDir, kLosFovDeg, enemy, visionBlock, false)) {
+        return;
+    }
+    void* serverHuman = game::GameServer_GetEntityHuman(server, id);
+    void* brain = serverHuman ? dk2ml::At<void*>(serverHuman, kBrainOffset) : nullptr;
+    if (!brain) {
+        return;
+    }
+    AwarenessEvent event{};
+    event.type = kEventHearCombat;
+    event.subType = kEventEquip;
+    event.emitterId = game::Entity_Common_m_id(trooper);
+    event.emitter = game::GameServer_GetEntityHuman(server, event.emitterId);
+    event.location = from;
+    game::AI_Brain_AddEvent(brain, &event);
+    game::api->Log("blind: enemy %u alerted from behind by trooper %u", id, event.emitterId);
+}
+
 // Whether the light this frame is the Engagement behavior's strobe (same conditions as Lasers.cpp's Shown).
 bool StrobeShowing(void* human)
 {
@@ -269,6 +335,12 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         float lateral2 = toEye.x * toEye.x + toEye.y * toEye.y + toEye.z * toEye.z - along * along;
         const float eyeRadiusM = std::clamp(g_settings.blindEyeRadiusM, 0.0f, 5.0f);
         const bool eyeHit = lateral2 <= eyeRadiusM * eyeRadiusM;
+        if (!LooksAtLight(enemy, from.x - eye.x, from.z - eye.z)) {
+            if (isEnemy && g_settings.blindBackAlert) {
+                AlertBack(server, human, enemy, from, direction, halfWidthCos, range, eyeHit, now);
+            }
+            return true; // back or far side to the light: no dazzle
+        }
         // 余光: the beam misses the eyes, but the strobe's light is in view and the body is inside the cone.
         bool glance = false;
         if (!eyeHit) {
@@ -285,9 +357,6 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
                 return true; // the light doesn't cover the body either
             }
             glance = true;
-        }
-        if (!LooksAtLight(enemy, from.x - eye.x, from.z - eye.z)) {
-            return true; // back or far side to the light: no dazzle
         }
         game::Vector3 toEyeDirection{toEye.x / distance, toEye.y / distance, toEye.z / distance};
         if (!game::GameCommon_HasLineOfSight(&from, &toEyeDirection, kLosFovDeg, enemy, visionBlock, false)) {

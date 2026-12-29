@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iterator>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "Lasers.h"
 #include "game/Game.h"
@@ -41,6 +42,13 @@ struct Tracked {
 std::unordered_map<void*, Tracked> g_lights; // by Human_Client
 bool g_createFailed[kPartCount] = {}; // until the next mission
 bool g_loggedFailure[kPartCount] = {};
+
+// The light switch's click: a one-shot runtime SoundEmitter from the mod's entity XML. Only the latest one is kept;
+// if it is still alive on the next press it is flagged for deletion, so presses don't pile up entities.
+constexpr const char* kSwitchSoundTemplate = "dk2ml_vlasers_switch_sfx";
+Piece g_switchSound;
+bool g_switchSoundFailed = false;
+std::unordered_set<uint32_t> g_autoStrobe; // troopers whose engagement strobe is currently running
 
 void* Live(const Piece& piece)
 {
@@ -368,6 +376,9 @@ void Lights_Hide(void* human)
 // Flagged EF_DELETE_ME; the game deletes them.
 void Lights_Remove(void* human)
 {
+    if (human) {
+        g_autoStrobe.erase(game::Entity_Common_m_id(human));
+    }
     if (g_lights.empty()) {
         return;
     }
@@ -388,4 +399,46 @@ void Lights_Remove(void* human)
 void Lights_MissionStart()
 {
     std::fill(std::begin(g_createFailed), std::end(g_createFailed), false);
+    g_switchSound = {};
+    g_switchSoundFailed = false;
+    g_autoStrobe.clear();
+}
+
+// The Engagement behavior's automatic strobe: click once when it starts and once when it stops, never per flash.
+void Lights_AutoStrobe(void* human, bool strobing)
+{
+    if (!human) {
+        return;
+    }
+    uint32_t id = game::Entity_Common_m_id(human);
+    if (strobing) {
+        if (g_autoStrobe.insert(id).second) {
+            Lights_PlaySwitchSound();
+        }
+    } else if (g_autoStrobe.erase(id) != 0) {
+        Lights_PlaySwitchSound();
+    }
+}
+
+// Client frame / main thread only (the hotkey and wheel-button handlers). The template's SoundEmitter is heard at full
+// volume everywhere (min/max attenuation 1000 m), so the emitter needs no position.
+void Lights_PlaySwitchSound()
+{
+    void* client = *game::g_pGameClient;
+    if (!client || !game::SoundEmitter_Client_Init || g_switchSoundFailed) {
+        return;
+    }
+    if (void* previous = Live(g_switchSound)) {
+        game::Entity_Common_m_flags(previous) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+    }
+    g_switchSound = {};
+    void* entity = game::GameClient_CreateRuntimeEntity(client, kSwitchSoundTemplate, nullptr, true);
+    if (!entity) {
+        g_switchSoundFailed = true;
+        game::api->Log("couldn't create the \"%s\" sound emitter for the light switch; no click until the next mission",
+                       kSwitchSoundTemplate);
+        return;
+    }
+    game::SoundEmitter_Client_Init(entity);
+    g_switchSound = {game::Entity_Common_m_id(entity), entity};
 }

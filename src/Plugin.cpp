@@ -224,6 +224,7 @@ void LoadSettings()
                                                       kGlanceMaxRange));
         s.blindTeammates = ReadInt(L"blindTeammates", s.blindTeammates) != 0;
         s.blindGoggles = ReadInt(L"blindGoggles", s.blindGoggles) != 0;
+        s.blindBackAlert = ReadInt(L"blindBackAlert", s.blindBackAlert) != 0;
         s.blindShout = ReadFloat(L"blindShout", s.blindShout, kShoutRange);
         s.blindGlancePct = ReadFloat(L"blindGlancePct", s.blindGlancePct, kGlancePctRange);
         s.blindEyeRadiusM = ReadFloat(L"blindEyeRadiusM", s.blindEyeRadiusM, kEyeRadiusRange);
@@ -464,6 +465,9 @@ void AddOptions()
     AddOption(DK2ML_OPTION_BOOL, "Teammates wear goggles",
               "When teammates are blinded: they wear eye protection, ignore glances and take half the time from a "
               "direct eye hit; off: teammates are dazzled exactly like enemies", &g_settings.blindGoggles);
+    AddOption(DK2ML_OPTION_BOOL, "Alert enemies lit from behind",
+              "A light that covers an enemy's turned back alerts it: it turns and investigates the light; off: only a "
+              "face hit dazzles it", &g_settings.blindBackAlert);
     AddOption(DK2ML_OPTION_FLOAT, "Shout chance",
               "Percent chance that a dazzled human shouts (a voiceline) when the blind is applied; 0 = silent",
               &g_settings.blindShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
@@ -549,18 +553,22 @@ bool CanToggle(int key)
 
 void Toggle(int key, bool light)
 {
+    bool toggled = false;
     if (g_settings.perUnitLasers) {
         // Shift: the team, like the game's status keys. Not when the key is Shift itself.
         if (key != VK_SHIFT && KeyDown(VK_SHIFT)) {
-            Units_ToggleAll(light);
+            toggled = Units_ToggleAll(light);
         } else {
-            Units_ToggleSelected(light);
+            toggled = Units_ToggleSelected(light);
         }
-        return;
+    } else {
+        bool& on = Settings_On(Units_KindInView(light));
+        on = !on;
+        toggled = true;
     }
-
-    bool& on = Settings_On(Units_KindInView(light));
-    on = !on;
+    if (toggled && light) {
+        Lights_PlaySwitchSound();
+    }
 }
 
 void OnFrame(const DK2ML_Event*, void*)
@@ -625,6 +633,7 @@ void Settings_Save()
     out.Float(L"blindGlanceMax", static_cast<float>(s.blindGlanceMax));
     out.Int(L"blindTeammates", s.blindTeammates);
     out.Int(L"blindGoggles", s.blindGoggles);
+    out.Int(L"blindBackAlert", s.blindBackAlert);
     out.Float(L"blindShout", s.blindShout);
     out.Float(L"blindGlancePct", s.blindGlancePct);
     out.Float(L"blindEyeRadiusM", s.blindEyeRadiusM);

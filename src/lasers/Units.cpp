@@ -257,22 +257,24 @@ void Units_Toggle(uint32_t id, Kind kind)
     }
 }
 
-void Units_ToggleSelected(bool light)
+bool Units_ToggleSelected(bool light)
 {
     void* gameClient = *game::g_pGameClient;
     void* input = *game::g_pGameInput;
     void* human = gameClient && input ? game::GameInput_GetSelectedHuman(input) : nullptr;
-    if (human && Commandable(gameClient, human)) {
-        Units_Toggle(game::Entity_Common_m_id(human), Units_KindInView(light));
+    if (!human || !Commandable(gameClient, human)) {
+        return false;
     }
+    Units_Toggle(game::Entity_Common_m_id(human), Units_KindInView(light));
+    return true;
 }
 
 // Any on: all off, else all on.
-void Units_ToggleAll(bool light)
+bool Units_ToggleAll(bool light)
 {
     void* gameClient = *game::g_pGameClient;
     if (!gameClient) {
-        return;
+        return false;
     }
 
     Kind kind = Units_KindInView(light);
@@ -282,6 +284,7 @@ void Units_ToggleAll(bool light)
     for (int i = 0; i < count; ++i) {
         SetTo(game::Entity_Common_m_id(troopers[i]), kind, !anyOn);
     }
+    return count > 0;
 }
 
 void Units_SetAll(Kind kind, bool on)

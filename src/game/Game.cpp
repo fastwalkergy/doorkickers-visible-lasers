@@ -26,6 +26,8 @@ dk2ml::Fn<void(void*, const Vector3*, const Matrix3*, float)> Entity_Common_SetT
 dk2ml::Fn<void*(void*, const char*, const void*, bool)> GameClient_CreateRuntimeEntity{
     "GameClient::CreateRuntimeEntity"};
 dk2ml::Fn<void(void*)> Light_Client_Init{"Light_Client::Init"};
+// the weapon light's switch click (mod/entities/dk2ml_vlasers.xml)
+dk2ml::Fn<void(void*)> SoundEmitter_Client_Init{"SoundEmitter_Client::Init", dk2ml::Optional};
 dk2ml::Fn<bool(void*, Vector3*, Vector3*)> Human_Client_GetEyePos{"?GetEyePos@Human_Client@@QEBA_NAEAVVector3@@0@Z",
                                                                   dk2ml::Optional};
 dk2ml::Fn<bool(const Vector3*, const Vector3*, float, const void*, uint32_t, bool)> GameCommon_HasLineOfSight{
@@ -109,6 +111,8 @@ dk2ml::Field<bool> GUI_Item_m_hidden{"GUI::Item", "m_hidden"};
 // light blinding: the server-side stun a flashbang applies
 dk2ml::Fn<void(void*, int)> Human_Server_CmdStun{"?CmdStun@Human_Server@@QEAAXH@Z", dk2ml::Optional};
 dk2ml::Global<void*> g_pGameServer{"g_pGameServer", dk2ml::Optional};
+dk2ml::Fn<void(void*, const void*)> AI_Brain_AddEvent{"?AddEvent@Brain@AI@@QEAAXAEBUsAwarenessEvent@2@@Z",
+                                                      dk2ml::Optional};
 dk2ml::Fn<void*(void*, uint32_t)> GameServer_GetEntityHuman{
     "??$GetEntity@VHuman_Server@@@GameServer@@QEAAPEAVHuman_Server@@I@Z", dk2ml::Optional};
 dk2ml::Fn<void*(void*, int, void*, void*)> Human_Server_CreateQueueCommand{
