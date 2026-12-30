@@ -14,9 +14,9 @@
 [*][b]余光[/b]：频闪灯光出现在视野中但光束未命中眼睛时，会造成部分致盲，每次闪光窗口内限定目标数量。
 [*]墙体可阻挡，背对时不会被致盲；致盲时长随距离衰减（默认 2 米内满时长，射程边缘剩 40%）。
 [*][b]背身惊动[/b]：灯光照到背对的敌人时会惊动它，使其转身调查灯光来源（可在设置中关闭）。
-[*][b]喊叫[/b]：正面被致盲时有概率播放英文惊叫（默认 50%，两段中随机）；背身被灯照到惊动时概率更高（默认 80%，三段中随机）。
+[*][b]喊叫[/b]：只在新暴露/新致盲时判定，正面默认 25%、背身惊动默认 45%，分别从两段、三段语音中随机且不连续重复；全局至少间隔 2.5 秒、同一敌人至少间隔 8 秒；敌人死亡时声音立即停止。
 [*][b]队友[/b]：默认关闭，灯光只致盲敌人；开启后可让队友佩戴护目镜，免疫余光且直射眼睛时长减半。
-[*][b]音效[/b]：灯光开关（快捷键/按钮）以及交战行为自动爆闪的开始与结束时都会播放开关提示音；新致盲时播放短促耳鸣提示音（可关闭）；持续频闪期间不会重复播放。
+[*][b]音效[/b]：灯光开关（快捷键/按钮）以及交战行为自动爆闪的开始与结束时都会播放开关提示音；新致盲时播放短促耳鸣提示音（默认开启、每秒最多一次）；持续频闪期间不会重复播放。
 [/list]
 默认致盲时长 1.5 秒，将[b]灯光致盲（Light blinds）[/b]设为 0 可关闭。致盲时长、余光比例与目标上限、受光朝向角、眼睛命中半径、常亮适应时间、距离衰减、频闪重复致盲间隔、喊叫概率、背身惊动、队友致盲与护目镜均可在设置中调整。
 
@@ -47,9 +47,9 @@ Shine a tactical light into an enemy&apos;s eyes and it applies the game&apos;s 
 [*][b]Glance[/b]: a strobing light seen in view without the beam on the eyes gives a share of the blind, limited to a few targets per flash window.
 [*]Walls block it, a turned back isn&apos;t blinded, and the blind shortens with distance (full duration within 2 m, 40% left at the light&apos;s range edge by default).
 [*][b]Back-lit alert[/b]: a light that covers an enemy&apos;s turned back alerts it and it turns to investigate the light (can be turned off in the settings).
-[*][b]Shout[/b]: a chance to play one of two blind cries at random when dazzled (50% by default), and a higher chance to play one of three shouts when alerted by a light on the turned back (80% by default).
+[*][b]Shout[/b]: rolled only on a new exposure / new blind; 25% by default when dazzled and 45% when alerted by a light on the turned back, picked at random without immediate repeats from two blind cries / three shouts; global cooldown 2.5 s, 8 s per enemy; the voice stops as soon as the enemy dies.
 [*][b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
-[*][b]Sound[/b]: turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; a short tinnitus ring plays on a new dazzle (can be turned off); continuous strobing stays silent.
+[*][b]Sound[/b]: turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; a short tinnitus ring plays on a new dazzle (on by default, at most once per second); continuous strobing stays silent.
 [/list]
 Blinding is 1.5 s by default; set [b]Light blinds[/b] to 0 to turn it off. Duration, glance share and per-flash target cap, facing cone, eye-hit radius, steady exposure time, distance falloff, strobe re-dazzle interval, shout chance, back-lit alert, teammate blinding and goggles are all adjustable in the Modloader settings.
 

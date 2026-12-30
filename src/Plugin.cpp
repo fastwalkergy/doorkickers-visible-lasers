@@ -468,15 +468,16 @@ void AddOptions()
               "A light that covers an enemy's turned back alerts it: it turns and investigates the light; off: only a "
               "face hit dazzles it", &g_settings.blindBackAlert);
     AddOption(DK2ML_OPTION_FLOAT, "Shout chance",
-              "Percent chance that a dazzled human plays a shout (one of two blind cries at random) when the blind is "
-              "applied; 0 = silent",
+              "Percent chance that a newly dazzled human plays a shout (one of two blind cries at random), rolled once "
+              "per new exposure; global cooldown 2.5 s, 8 s per enemy; 0 = silent",
               &g_settings.blindShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
     AddOption(DK2ML_OPTION_FLOAT, "Back-alert shout chance",
-              "Percent chance that an enemy alerted by a light on its turned back plays a shout (one of three voice clips "
-              "at random); 0 = silent",
+              "Percent chance that an enemy newly alerted by a light on its turned back plays a shout (one of three "
+              "voice clips at random), rolled once per new exposure; 0 = silent",
               &g_settings.blindBackShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
     AddOption(DK2ML_OPTION_BOOL, "Blind ring sound",
-              "Play a short tinnitus ring when a human is newly dazzled (not on every strobe re-dazzle)",
+              "Play a short tinnitus ring when a human is newly dazzled (not on every strobe re-dazzle; at most once "
+              "per second)",
               &g_settings.blindRing);
     AddOption(DK2ML_OPTION_FLOAT, "Glance blind time",
               "A glance (strobe in view, beam off the eyes) lasts this percent of a direct eye hit's blind",
@@ -574,6 +575,7 @@ void Toggle(int key, bool light)
 
 void OnFrame(const DK2ML_Event*, void*)
 {
+    Blind_SoundTick();
     bool capture = Window_WantsInput();
     if (capture != g_capturing && dk2ml::CaptureInput(g_api, capture)) {
         g_capturing = capture;

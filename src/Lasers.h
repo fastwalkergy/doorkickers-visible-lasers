@@ -127,8 +127,8 @@ struct Settings {
     bool blindTeammates = false; // also blind the player's own troopers; off: enemies only, like the flashbang
     bool blindGoggles = true; // teammates wear goggles: they ignore glances and take half the time from an eye hit
     bool blindBackAlert = true; // a light on a turned back alerts the enemy (it investigates the light)
-    float blindShout = 50.0f; // % chance a dazzled human plays a shout when the blind is applied
-    float blindBackShout = 80.0f; // % chance an enemy alerted by its lit back plays a shout
+    float blindShout = 25.0f; // % chance a newly dazzled human plays a shout
+    float blindBackShout = 45.0f; // % chance an enemy newly alerted by its lit back plays a shout
     bool blindRing = true;        // play the short tinnitus ring when a human is newly dazzled
     float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
     float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
@@ -199,6 +199,7 @@ void Lights_AutoStrobe(void* human, bool strobing); // engagement strobe on/off 
 // Steady light: one dazzle per exposure. Engagement behavior's strobe: re-dazzles while it shines on the face.
 void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style);
 void Blind_MissionStart();
+void Blind_SoundTick(); // per frame: stops a voice emitter once its speaker dies
 void Blind_LogStatus(); // init: logs whether the server names resolved
 
 // --- lasers/Engagement.cpp ---

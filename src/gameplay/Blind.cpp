@@ -107,6 +107,7 @@ struct Exposed {
     int lastLitMs = 0;  // last frame the light was on the enemy's face
     int lastStunMs = 0; // last CmdStun / panic fire call
     int lastBackMs = -1000000; // last frame the light was on the enemy's back
+    int lastVoiceMs = -1000000; // last time this enemy played a shout or cry
 };
 
 // AI::sAwarenessEvent (PDB: 64 bytes) and the values of a loud gunshot's event in Human_Server/Firearm::Fire.
@@ -129,11 +130,19 @@ std::mt19937 g_rng{std::random_device{}()};
 int g_glanceWindowMs = 0; // start of the current glance budget window
 int g_glanceUsed = 0;     // glances applied in this window
 
+constexpr int kVoiceGlobalCooldownMs = 2500; // at most one blind cry / back-alert shout across all enemies
+constexpr int kVoiceHumanCooldownMs = 8000;  // and at most one per enemy
+constexpr int kRingCooldownMs = 1000;        // the blind ring plays at most once per second
+int g_lastVoiceMs = -1000000;
+int g_lastRingMs = -1000000;
+SoundTemplate g_lastVoiceTemplate = kSoundCount; // never matches a template
+
 // Sound clips: one-shot runtime SoundEmitters from the mod's entity XML, one slot per clip. Only the latest emitter
 // of each clip is kept; if it is still alive on the next play it is flagged for deletion, so emitters don't pile up.
 struct SoundEmitterSlot {
     uint32_t id;
     void* entity;
+    uint32_t sourceId; // the human that spoke; the emitter is stopped when it dies (0 = no source)
 };
 SoundEmitterSlot g_soundEmitters[kSoundCount];
 bool g_soundEmitterFailed[kSoundCount] = {};
@@ -153,8 +162,26 @@ bool RollChance(float percent)
     return percent > 0.0f && static_cast<int>(g_rng() % 100) < static_cast<int>(percent);
 }
 
+bool InCooldown(int now, int lastMs, int cooldownMs)
+{
+    return now >= lastMs && now - lastMs < cooldownMs;
+}
+
+bool IsHumanAlive(uint32_t id)
+{
+    bool alive = false;
+    game::EachHuman([&](void* human) {
+        if (game::Entity_Common_m_id(human) == id && game::Entity_Common_m_health(human) > 0) {
+            alive = true;
+            return false;
+        }
+        return true;
+    });
+    return alive;
+}
+
 // Client frame only. Returns false when the sound couldn't be created (e.g. the mod's sound data is missing).
-bool PlaySound(SoundTemplate sound)
+bool PlaySound(SoundTemplate sound, uint32_t sourceId)
 {
     void* client = *game::g_pGameClient;
     if (!client || !game::SoundEmitter_Client_Init || g_soundEmitterFailed[sound]) {
@@ -172,13 +199,40 @@ bool PlaySound(SoundTemplate sound)
         return false;
     }
     game::SoundEmitter_Client_Init(entity);
-    g_soundEmitters[sound] = {game::Entity_Common_m_id(entity), entity};
+    g_soundEmitters[sound] = {game::Entity_Common_m_id(entity), entity, sourceId};
     return true;
 }
 
-bool PlayRandomSound(const SoundTemplate* pool, int count)
+// Picks a random clip from the pool, never the same clip twice in a row, and applies the global and per-enemy
+// cooldowns. The cooldowns are game time, so they stop while paused and slow down with slow motion.
+bool PlayVoice(const SoundTemplate* pool, int count, Exposed& exposed, int now, uint32_t sourceId)
 {
-    return count > 0 && PlaySound(pool[static_cast<int>(g_rng() % count)]);
+    if (count <= 0 || InCooldown(now, g_lastVoiceMs, kVoiceGlobalCooldownMs) ||
+        InCooldown(now, exposed.lastVoiceMs, kVoiceHumanCooldownMs)) {
+        return false;
+    }
+    int index = static_cast<int>(g_rng() % count);
+    if (count > 1 && pool[index] == g_lastVoiceTemplate) {
+        index = (index + 1) % count;
+    }
+    const SoundTemplate sound = pool[index];
+    if (!PlaySound(sound, sourceId)) {
+        return false;
+    }
+    g_lastVoiceMs = now;
+    g_lastVoiceTemplate = sound;
+    exposed.lastVoiceMs = now;
+    return true;
+}
+
+void PlayBlindRing(int now)
+{
+    if (InCooldown(now, g_lastRingMs, kRingCooldownMs)) {
+        return;
+    }
+    if (PlaySound(kSoundBlindRing, 0)) {
+        g_lastRingMs = now;
+    }
 }
 
 float GlanceFactor()
@@ -333,7 +387,7 @@ void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& fr
     event.location = from;
     BlindGame::BrainAddEvent(brain, &event);
     const bool shouted = RollChance(g_settings.blindBackShout) &&
-                         PlayRandomSound(kBackShouts, static_cast<int>(std::size(kBackShouts)));
+                         PlayVoice(kBackShouts, static_cast<int>(std::size(kBackShouts)), exposed, now, id);
     game::api->Log("blind: enemy %u alerted from behind by trooper %u%s", id, event.emitterId,
                    shouted ? ", shouted" : "");
 }
@@ -353,9 +407,41 @@ void Blind_MissionStart()
     g_exposed.clear();
     g_glanceWindowMs = 0;
     g_glanceUsed = 0;
+    g_lastVoiceMs = -1000000;
+    g_lastRingMs = -1000000;
+    g_lastVoiceTemplate = kSoundCount;
     for (int i = 0; i < kSoundCount; ++i) {
         g_soundEmitters[i] = {};
         g_soundEmitterFailed[i] = false;
+    }
+}
+
+// Called once per client frame: stops any voice emitter whose speaker has died or left the map.
+void Blind_SoundTick()
+{
+    if (!*game::g_pGameClient) {
+        return;
+    }
+    bool anyLive = false;
+    for (const SoundEmitterSlot& slot : g_soundEmitters) {
+        if (LiveEntity(slot)) {
+            anyLive = true;
+            break;
+        }
+    }
+    if (!anyLive) {
+        return;
+    }
+    for (SoundEmitterSlot& slot : g_soundEmitters) {
+        void* entity = LiveEntity(slot);
+        if (!entity) {
+            slot = {};
+            continue;
+        }
+        if (slot.sourceId != 0 && !IsHumanAlive(slot.sourceId)) {
+            game::Entity_Common_m_flags(entity) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+            slot = {};
+        }
     }
 }
 
@@ -499,10 +585,10 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         }
         // Panic fire is off for now: PanicFire() below is kept, but not called (and has no setting in the menus).
         if (newExposure && g_settings.blindRing) {
-            PlaySound(kSoundBlindRing);
+            PlayBlindRing(now);
         }
-        const bool shouted = RollChance(g_settings.blindShout) &&
-                             PlayRandomSound(kBlindCries, static_cast<int>(std::size(kBlindCries)));
+        const bool shouted = newExposure && RollChance(g_settings.blindShout) &&
+                             PlayVoice(kBlindCries, static_cast<int>(std::size(kBlindCries)), exposed, now, id);
         BlindGame::CmdStun(serverHuman, appliedMs);
         if (BlindGame::CmdPinned) {
             BlindGame::CmdPinned(serverHuman); // pinned-down state on top of the stun
