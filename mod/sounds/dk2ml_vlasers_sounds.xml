@@ -1,7 +1,7 @@
 <Sounds>
 	<!-- The weapon light's switch click (mod/entities/dk2ml_vlasers.xml, the dk2ml_vlasers_switch_sfx emitter).
 	     The file is a mono 48 kHz 16-bit WAV; the plugin creates the emitter whenever the light is toggled. -->
-	<Sound ID="dk2ml_vlasers_light_switch" Path="data/sounds/sfx/dk2ml_vlasers/dk2ml_vlasers_light_switch_v2.wav" channel="game" preload="true"/>
+	<Sound ID="dk2ml_vlasers_light_switch" Path="data/sounds/sfx/dk2ml_vlasers/dk2ml_vlasers_light_switch.wav" channel="game" preload="true"/>
 
 	<!-- The blind cries (dk2ml_vlasers_blind_cry_1 / _2 emitters). -->
 	<Sound ID="dk2ml_vlasers_blind_cry_1" Path="data/sounds/sfx/dk2ml_vlasers/dk2ml_vlasers_blind_cry_1.wav" channel="game" preload="true"/>

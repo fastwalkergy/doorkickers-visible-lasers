@@ -39,3 +39,6 @@ dist/
 
 # Local review notes (never tracked).
 /REVIEW_NOTES.md
+
+# Local old sound files kept for reference (never tracked).
+/mod/sounds/sfx/dk2ml_vlasers/*_old.wav
