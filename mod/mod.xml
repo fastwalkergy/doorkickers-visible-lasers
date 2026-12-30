@@ -49,7 +49,7 @@ Shine a tactical light into an enemy&apos;s eyes and it applies the game&apos;s 
 [*][b]Back-lit alert[/b]: a light that covers an enemy&apos;s turned back alerts it and it turns to investigate the light (can be turned off in the settings).
 [*][b]Shout[/b]: rolled only on a new exposure / new blind; 25% by default when dazzled and 45% when alerted by a light on the turned back, picked at random without immediate repeats from two blind cries / three shouts; global cooldown 2.5 s, 8 s per enemy; the voice stops as soon as the enemy dies.
 [*][b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
-[*][b]Sound[/b]: turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; a short tinnitus ring plays on a new dazzle (on by default, at most once per second); continuous strobing stays silent.
+[*][b]Sound[/b]: turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; continuous strobing stays silent.
 [/list]
 Blinding is 1.5 s by default; set [b]Light blinds[/b] to 0 to turn it off. Duration, glance share and per-flash target cap, facing cone, eye-hit radius, steady exposure time, distance falloff, strobe re-dazzle interval, shout chance, back-lit alert, teammate blinding and goggles are all adjustable in the Modloader settings.
 

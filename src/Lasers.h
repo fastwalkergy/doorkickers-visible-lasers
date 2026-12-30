@@ -129,7 +129,6 @@ struct Settings {
     bool blindBackAlert = true; // a light on a turned back alerts the enemy (it investigates the light)
     float blindShout = 25.0f; // % chance a newly dazzled human plays a shout
     float blindBackShout = 45.0f; // % chance an enemy newly alerted by its lit back plays a shout
-    bool blindRing = true;        // play the short tinnitus ring when a human is newly dazzled
     float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
     float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
     float blindFaceConeDeg = 60.0f;  // the human must look within this angle of the light; a turned back isn't blinded
@@ -185,9 +184,9 @@ struct Vector3;
 }
 
 bool Lights_Init(const DK2ML_API* api);
-// reachM: distance to the wall along the beam
+// reachM: distance to the wall along the beam; strobing: the Engagement behavior's strobe is showing the light
 void Lights_Show(void* human, const LightStyle& style, const game::Vector3& from, const game::Vector3& forward,
-                 float reachM);
+                 float reachM, bool strobing);
 void Lights_Hide(void* human);
 void Lights_Remove(void* human); // trooper dead or deleted
 void Lights_MissionStart();
@@ -197,7 +196,9 @@ void Lights_AutoStrobe(void* human, bool strobing); // engagement strobe on/off 
 // --- gameplay/Blind.cpp ---
 // Enemies facing the light's cone (and in its line of sight) get the game's own stun state, as from a flashbang.
 // Steady light: one dazzle per exposure. Engagement behavior's strobe: re-dazzles while it shines on the face.
-void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style);
+void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style,
+                  bool strobing);
+void Blind_Forget(void* human); // entity deleted: drop its exposure timestamps
 void Blind_MissionStart();
 void Blind_SoundTick(); // per frame: stops a voice emitter once its speaker dies
 void Blind_LogStatus(); // init: logs whether the server names resolved

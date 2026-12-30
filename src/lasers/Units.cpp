@@ -1,6 +1,7 @@
 // Per-trooper switches: per kind, a start state and the trooper ids flipped from it. Changes in play are recorded with
 // their game time and kept in the replay file through the loader's replay data (AddReplayData, API 3).
 #include <cstddef>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -61,20 +62,51 @@ void Record(uint32_t id, Kind kind, bool on)
     }
 }
 
-// Recomputed from the start on each call, so scrubbing back undoes changes.
-bool RecordedOn(const Recording& recording, uint32_t id, Kind kind, int nowMs)
-{
-    bool on = recording.startOn[kind];
-    for (const Change& change : recording.changes) {
-        if (change.timeMs > nowMs) {
-            break;
-        }
-        if (change.kind == kind && (change.id == id || change.id == kEveryTrooper)) {
-            on = change.on;
+// The replay is read in game-time order: keep the state at the last queried time so playback is O(1) amortized,
+// and only scrubbing back rescans from the start.
+struct ReplayCursor {
+    bool valid = false;
+    int nowMs = -1;
+    size_t next = 0; // next change to apply
+    bool every[kKindCount] = {};
+    std::unordered_map<uint32_t, bool> perTrooper[kKindCount];
+
+    void Reset(const Recording& recording)
+    {
+        valid = true;
+        nowMs = -1;
+        next = 0;
+        for (int i = 0; i < kKindCount; ++i) {
+            every[i] = recording.startOn[i];
+            perTrooper[i].clear();
         }
     }
-    return on;
-}
+
+    void Seek(const Recording& recording, int timeMs)
+    {
+        if (!valid || timeMs < nowMs) {
+            Reset(recording);
+        }
+        while (next < recording.changes.size() && recording.changes[next].timeMs <= timeMs) {
+            const Change& change = recording.changes[next++];
+            if (change.id == kEveryTrooper) {
+                every[change.kind] = change.on;
+                perTrooper[change.kind].clear(); // a team-wide change overrides earlier per-trooper changes
+            } else {
+                perTrooper[change.kind][change.id] = change.on;
+            }
+        }
+        nowMs = timeMs;
+    }
+
+    bool On(uint32_t id, Kind kind) const
+    {
+        auto found = perTrooper[kind].find(id);
+        return found != perTrooper[kind].end() ? found->second : every[kind];
+    }
+};
+
+ReplayCursor g_replayCursor;
 
 bool ReplayOn(void* gameClient, uint32_t id, Kind kind)
 {
@@ -82,7 +114,8 @@ bool ReplayOn(void* gameClient, uint32_t id, Kind kind)
     if (g_replayAll[kind] >= 0) {
         on = g_replayAll[kind] != 0;
     } else if (g_haveReplay) {
-        on = RecordedOn(g_replay, id, kind, game::GameCommon_m_gameTime(gameClient));
+        g_replayCursor.Seek(g_replay, game::GameCommon_m_gameTime(gameClient));
+        on = g_replayCursor.On(id, kind);
     }
     return on != (g_replayFlipped[kind].count(id) != 0);
 }
@@ -162,6 +195,7 @@ bool ReadRecording(dk2ml::ByteReader& in, Recording* recording)
 void LoadReplay(const void* data, size_t size, void*)
 {
     g_haveReplay = false;
+    g_replayCursor = ReplayCursor{};
     dk2ml::ByteReader in{data, size};
     Recording recording;
     if (!data || !ReadRecording(in, &recording)) {
@@ -335,6 +369,7 @@ void Units_SetPerUnit(bool perUnit)
 void Units_Clear()
 {
     g_recording = Recording{};
+    g_replayCursor = ReplayCursor{};
     for (int i = 0; i < kKindCount; ++i) {
         g_startOn[i] = Settings_AtStart(static_cast<Kind>(i));
         g_flipped[i].clear();

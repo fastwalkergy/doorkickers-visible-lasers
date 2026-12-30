@@ -17,6 +17,7 @@ constexpr uint64_t kWasNvg = 4;
 constexpr uint64_t kFaked = 8; // visible laser view
 constexpr uint64_t kLaserOn = 16;
 constexpr uint64_t kLightOn = 32;
+constexpr uint64_t kLightStrobing = 64; // the light is on because the Engagement strobe is showing it (for Blind.cpp)
 
 // Restored through the saved pointer: g_pGameCommon also points at the server.
 bool* FlagIn(uint64_t slot)
@@ -230,9 +231,10 @@ int UpdatePre(DK2ML_Regs* regs, void*)
     bool wantedLight = Settings_On(kLight) && Units_On(human, kLight);
     Lights_AutoStrobe(human, Guns_HasLight(human) && engaging && behaviors.onLight &&
                                  behaviors.mode == kBehaviorStrobe && (wantedLight || !behaviors.onlyIfOn));
+    bool lightStrobing = engaging && behaviors.onLight && behaviors.mode == kBehaviorStrobe;
     bool need = laserOn || lightOn;
-    uint64_t state =
-        (*night ? kWasNight : 0) | (*nvg ? kWasNvg : 0) | (laserOn ? kLaserOn : 0) | (lightOn ? kLightOn : 0);
+    uint64_t state = (*night ? kWasNight : 0) | (*nvg ? kWasNvg : 0) | (laserOn ? kLaserOn : 0) |
+                     (lightOn ? kLightOn : 0) | (lightStrobing ? kLightStrobing : 0);
 
     void* item = game::Human_Client_m_pEquippedItem(human);
     if (need && Guns_IsFirearm(human) && !game::EqpFirearm_Template_hasLaser(item)) {
@@ -298,7 +300,7 @@ void UpdatePost(DK2ML_Regs* regs, void*)
         game::Vector3 from{middle.x - forward.x * behind + lightRight.x * lightSide,
                            middle.y - forward.y * behind + at.heightCm / 100.0f,
                            middle.z - forward.z * behind + lightRight.z * lightSide};
-        Lights_Show(human, g_settings.light, from, forward, hit + back);
+        Lights_Show(human, g_settings.light, from, forward, hit + back, (state & kLightStrobing) != 0);
     } else {
         Lights_Hide(human);
     }

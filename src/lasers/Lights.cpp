@@ -52,8 +52,12 @@ std::unordered_set<uint32_t> g_autoStrobe; // troopers whose engagement strobe i
 
 void* Live(const Piece& piece)
 {
+    // Before ResolveAll (LoadSettings -> Lights_MissionStart) g_pGameClient has no address yet: don't touch it.
+    if (piece.id == 0 || piece.id >= game::kEntityPoolSize || !game::g_pGameClient) {
+        return nullptr;
+    }
     void* client = *game::g_pGameClient;
-    if (!client || piece.id == 0 || piece.id >= game::kEntityPoolSize) {
+    if (!client) {
         return nullptr;
     }
     void* const* pool = &dk2ml::At<void*>(client, game::GameCommon_m_entityPool.Offset());
@@ -310,6 +314,7 @@ int DestructorPre(DK2ML_Regs* regs, void*)
     void* human = dk2ml::Arg<void*>(regs, 0);
     Lights_Remove(human);
     Engagement_Forget(human);
+    Blind_Forget(human);
     return DK2ML_CALL_ORIGINAL;
 }
 
@@ -321,7 +326,7 @@ bool Lights_Init(const DK2ML_API* api)
 }
 
 void Lights_Show(void* human, const LightStyle& style, const game::Vector3& from, const game::Vector3& forward,
-                 float reachM)
+                 float reachM, bool strobing)
 {
     if (game::Editing()) {
         return;
@@ -336,7 +341,7 @@ void Lights_Show(void* human, const LightStyle& style, const game::Vector3& from
 
     if (void* spot = Get(tracked, kSpot, true)) {
         ShowSpot(spot, style, from, aim, level);
-        Blind_Update(human, from, aim, style);
+        Blind_Update(human, from, aim, style, strobing);
     }
     if (void* glow = Get(tracked, kGlow, style.glow)) {
         if (style.glow) {
@@ -398,6 +403,17 @@ void Lights_Remove(void* human)
 
 void Lights_MissionStart()
 {
+    for (auto& entry : g_lights) {
+        for (Piece& piece : entry.second.parts) {
+            if (void* entity = Live(piece)) {
+                game::Entity_Common_m_flags(entity) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+            }
+        }
+    }
+    g_lights.clear();
+    if (void* previous = Live(g_switchSound)) {
+        game::Entity_Common_m_flags(previous) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+    }
     std::fill(std::begin(g_createFailed), std::end(g_createFailed), false);
     g_switchSound = {};
     g_switchSoundFailed = false;

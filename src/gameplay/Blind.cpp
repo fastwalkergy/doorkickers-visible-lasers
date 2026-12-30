@@ -19,19 +19,18 @@ namespace {
 constexpr float kPi = 3.14159265f;
 constexpr int kMinStunMs = 150;       // CmdStun does something else for durations <= 150
 constexpr float kLosFovDeg = 120.0f;  // HasLineOfSight also tests the angle: wide, the cone is tested here
-// One-shot sounds from mod/entities/dk2ml_vlasers.xml: the blind cries, back-alert shouts and the blind ring.
+// One-shot sounds from mod/entities/dk2ml_vlasers.xml: the blind cries and back-alert shouts.
 enum SoundTemplate {
     kSoundBlindCry1,
     kSoundBlindCry2,
     kSoundBackShout1,
     kSoundBackShout2,
     kSoundBackShout3,
-    kSoundBlindRing,
     kSoundCount
 };
 constexpr const char* kSoundTemplates[kSoundCount] = {
     "dk2ml_vlasers_blind_cry_1", "dk2ml_vlasers_blind_cry_2", "dk2ml_vlasers_shout_1", "dk2ml_vlasers_shout_2",
-    "dk2ml_vlasers_shout_3",     "dk2ml_vlasers_blind_ring",
+    "dk2ml_vlasers_shout_3",
 };
 constexpr SoundTemplate kBlindCries[] = {kSoundBlindCry1, kSoundBlindCry2};
 constexpr SoundTemplate kBackShouts[] = {kSoundBackShout1, kSoundBackShout2, kSoundBackShout3};
@@ -104,10 +103,11 @@ class BlindGame {
 };
 
 struct Exposed {
-    int lastLitMs = 0;  // last frame the light was on the enemy's face
-    int lastStunMs = 0; // last CmdStun / panic fire call
-    int lastBackMs = -1000000; // last frame the light was on the enemy's back
-    int lastVoiceMs = -1000000; // last time this enemy played a shout or cry
+    int lastLitMs = -1000000;       // last frame the light was on the enemy's face
+    int lastStunMs = -1000000;      // last CmdStun / panic fire call
+    int lastLosCheckMs = -1000000;  // last frame LOS was confirmed while already exposed
+    int lastBackMs = -1000000;      // last frame the light was on the enemy's back
+    int lastVoiceMs = -1000000;     // last time this enemy played a shout or cry
 };
 
 // AI::sAwarenessEvent (PDB: 64 bytes) and the values of a loud gunshot's event in Human_Server/Firearm::Fire.
@@ -132,9 +132,7 @@ int g_glanceUsed = 0;     // glances applied in this window
 
 constexpr int kVoiceGlobalCooldownMs = 2500; // at most one blind cry / back-alert shout across all enemies
 constexpr int kVoiceHumanCooldownMs = 8000;  // and at most one per enemy
-constexpr int kRingCooldownMs = 1000;        // the blind ring plays at most once per second
 int g_lastVoiceMs = -1000000;
-int g_lastRingMs = -1000000;
 SoundTemplate g_lastVoiceTemplate = kSoundCount; // never matches a template
 
 // Sound clips: one-shot runtime SoundEmitters from the mod's entity XML, one slot per clip. Only the latest emitter
@@ -149,8 +147,12 @@ bool g_soundEmitterFailed[kSoundCount] = {};
 
 void* LiveEntity(const SoundEmitterSlot& piece)
 {
+    // Before ResolveAll (LoadSettings -> Blind_MissionStart) g_pGameClient has no address yet: don't touch it.
+    if (piece.id == 0 || piece.id >= game::kEntityPoolSize || !game::g_pGameClient) {
+        return nullptr;
+    }
     void* client = *game::g_pGameClient;
-    if (!client || piece.id == 0 || piece.id >= game::kEntityPoolSize) {
+    if (!client) {
         return nullptr;
     }
     void* const* pool = &dk2ml::At<void*>(client, game::GameCommon_m_entityPool.Offset());
@@ -223,16 +225,6 @@ bool PlayVoice(const SoundTemplate* pool, int count, Exposed& exposed, int now, 
     g_lastVoiceTemplate = sound;
     exposed.lastVoiceMs = now;
     return true;
-}
-
-void PlayBlindRing(int now)
-{
-    if (InCooldown(now, g_lastRingMs, kRingCooldownMs)) {
-        return;
-    }
-    if (PlaySound(kSoundBlindRing, 0)) {
-        g_lastRingMs = now;
-    }
 }
 
 float GlanceFactor()
@@ -321,7 +313,7 @@ bool IsType(void* human, const dk2ml::Enum& type)
 }
 
 // The enemy's aim (m_aimDirection), or its body's forward when that's flat. Horizontal: toLight is light - enemy.
-bool LooksAtLight(void* enemy, float toLightX, float toLightZ)
+bool LooksAtLight(void* enemy, float toLightX, float toLightZ, float faceCos)
 {
     const game::Vector3& aim = game::Human_Client_m_aimDirection(enemy);
     float x = aim.x;
@@ -337,7 +329,7 @@ bool LooksAtLight(void* enemy, float toLightX, float toLightZ)
         return false;
     }
     float cosine = (x * toLightX + z * toLightZ) / (faceLength * toLength);
-    return cosine >= std::cos(std::clamp(g_settings.blindFaceConeDeg, 1.0f, 180.0f) * kPi / 180.0f);
+    return cosine >= faceCos;
 }
 
 constexpr int kEventHearCombat = 10; // AI::eEventType, the one a loud gunshot emits
@@ -365,7 +357,6 @@ void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& fr
     Exposed& exposed = g_exposed[id];
     const int gapMs = static_cast<int>(std::clamp(g_settings.blindSteadyGapS, 0.0f, 10.0f) * 1000.0f);
     const bool newExposure = now < exposed.lastBackMs || now - exposed.lastBackMs > gapMs;
-    exposed.lastBackMs = now;
     if (!newExposure) {
         return;
     }
@@ -386,21 +377,23 @@ void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& fr
     event.emitter = BlindGame::GetEntityHuman(server, event.emitterId);
     event.location = from;
     BlindGame::BrainAddEvent(brain, &event);
+    // Only a delivered alert counts as exposure: a blocked attempt is retried next frame instead of hiding the enemy
+    // from the alert for the whole steady gap.
+    exposed.lastBackMs = now;
     const bool shouted = RollChance(g_settings.blindBackShout) &&
                          PlayVoice(kBackShouts, static_cast<int>(std::size(kBackShouts)), exposed, now, id);
     game::api->Log("blind: enemy %u alerted from behind by trooper %u%s", id, event.emitterId,
                    shouted ? ", shouted" : "");
 }
 
-// Whether the light this frame is the Engagement behavior's strobe (same conditions as Lasers.cpp's Shown).
-bool StrobeShowing(void* human)
-{
-    const Behaviors& behaviors = Settings_Behaviors(game::NvgView());
-    return behaviors.onLight && behaviors.mode == kBehaviorStrobe && Settings_On(kBehaviors) &&
-           Units_On(human, kBehaviors) && Engagement_Active(human, behaviors);
-}
-
 } // namespace
+
+void Blind_Forget(void* human)
+{
+    if (human) {
+        g_exposed.erase(game::Entity_Common_m_id(human));
+    }
+}
 
 void Blind_MissionStart()
 {
@@ -408,9 +401,11 @@ void Blind_MissionStart()
     g_glanceWindowMs = 0;
     g_glanceUsed = 0;
     g_lastVoiceMs = -1000000;
-    g_lastRingMs = -1000000;
     g_lastVoiceTemplate = kSoundCount;
     for (int i = 0; i < kSoundCount; ++i) {
+        if (void* entity = LiveEntity(g_soundEmitters[i])) {
+            game::Entity_Common_m_flags(entity) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+        }
         g_soundEmitters[i] = {};
         g_soundEmitterFailed[i] = false;
     }
@@ -460,7 +455,8 @@ void Blind_LogStatus()
                    g_settings.blindTeammates && g_settings.blindGoggles ? " (wear goggles)" : "");
 }
 
-void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style)
+void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style,
+                  bool strobing)
 {
     const int stunMs = static_cast<int>(g_settings.blindS * 1000.0f);
     if (stunMs <= kMinStunMs || !BlindGame::CanStun()) {
@@ -474,9 +470,15 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
 
     const int now = game::GameCommon_m_gameTime(client);
     const int glanceMs = static_cast<int>(stunMs * GlanceFactor());
-    const bool strobing = StrobeShowing(human);
     const float range = style.rangeM;
     const float halfWidthCos = std::cos(std::clamp(style.widthDeg, 1.0f, 179.0f) * 0.5f * kPi / 180.0f);
+    const float faceCos = std::cos(std::clamp(g_settings.blindFaceConeDeg, 1.0f, 180.0f) * kPi / 180.0f);
+    const float eyeHeightM = std::clamp(g_settings.blindEyeHeightM, 0.0f, 5.0f);
+    const float bodyHeightM = std::clamp(g_settings.blindBodyHeightM, 0.0f, 5.0f);
+    const float eyeRadiusM = std::clamp(g_settings.blindEyeRadiusM, 0.0f, 5.0f);
+    // The eye is within 5 m (the clamp above) of the origin: reject far or behind enemies before GetEyePos.
+    const float prefilterMarginM = 5.0f + eyeRadiusM;
+    const float prefilterRangeM = range + prefilterMarginM;
     game::Vector3 direction{aim.x, aim.y, aim.z};
     float aimLength = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
     if (aimLength < 1e-4f) {
@@ -492,12 +494,22 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         g_glanceWindowMs = now;
         g_glanceUsed = 0;
     }
+    const int exposureGapMs = static_cast<int>(std::clamp(g_settings.blindSteadyGapS, 0.0f, 10.0f) * 1000.0f);
+    const int minIntervalMs = static_cast<int>(std::clamp(g_settings.blindMinIntervalS, 0.0f, 10.0f) * 1000.0f);
+    // While a target is already lit (adapted or inside the strobe refresh), LOS only needs an occasional recheck.
+    const int losRecheckMs = std::clamp(exposureGapMs / 2, 20, 150);
 
     game::EachHuman([&](void* enemy) {
         const bool isEnemy = IsType(enemy, game::HUMAN_BADGUY);
         const bool isFriend = IsType(enemy, game::HUMAN_GOODGUY);
-        if ((!isEnemy && !isFriend) || enemy == human || game::Entity_Common_m_health(enemy) <= 0 ||
-            game::Human_Client_m_isSurrendered(enemy)) {
+        if (!isEnemy && !isFriend) {
+            return true;
+        }
+        if (game::Entity_Common_m_health(enemy) <= 0) {
+            g_exposed.erase(game::Entity_Common_m_id(enemy));
+            return true;
+        }
+        if (enemy == human || game::Human_Client_m_isSurrendered(enemy)) {
             return true;
         }
         if (isFriend && !g_settings.blindTeammates) {
@@ -505,7 +517,14 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         }
 
         const game::Vector3& origin = game::Entity_Common_m_origin(enemy);
-        game::Vector3 eye{origin.x, origin.y + std::clamp(g_settings.blindEyeHeightM, 0.0f, 5.0f), origin.z};
+        game::Vector3 toOrigin{origin.x - from.x, origin.y - from.y, origin.z - from.z};
+        float originAlong = toOrigin.x * direction.x + toOrigin.y * direction.y + toOrigin.z * direction.z;
+        float originDistSq = toOrigin.x * toOrigin.x + toOrigin.y * toOrigin.y + toOrigin.z * toOrigin.z;
+        if (originAlong < -prefilterMarginM || originDistSq > prefilterRangeM * prefilterRangeM) {
+            return true;
+        }
+
+        game::Vector3 eye{origin.x, origin.y + eyeHeightM, origin.z};
         game::Vector3 look{};
         if (BlindGame::GetEyePos) {
             BlindGame::GetEyePos(enemy, &eye, &look); // fills both even when it returns false
@@ -518,9 +537,8 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             return true;
         }
         float lateral2 = toEye.x * toEye.x + toEye.y * toEye.y + toEye.z * toEye.z - along * along;
-        const float eyeRadiusM = std::clamp(g_settings.blindEyeRadiusM, 0.0f, 5.0f);
         const bool eyeHit = lateral2 <= eyeRadiusM * eyeRadiusM;
-        if (!LooksAtLight(enemy, from.x - eye.x, from.z - eye.z)) {
+        if (!LooksAtLight(enemy, from.x - eye.x, from.z - eye.z, faceCos)) {
             if (isEnemy && g_settings.blindBackAlert) {
                 AlertBack(server, human, enemy, from, direction, halfWidthCos, range, eyeHit, now);
             }
@@ -532,8 +550,7 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             if (!strobing || glanceMs <= kMinStunMs) {
                 return true;
             }
-            game::Vector3 toChest{origin.x - from.x, origin.y + std::clamp(g_settings.blindBodyHeightM, 0.0f, 5.0f) - from.y,
-                                  origin.z - from.z};
+            game::Vector3 toChest{origin.x - from.x, origin.y + bodyHeightM - from.y, origin.z - from.z};
             float chestLength =
                 std::sqrt(toChest.x * toChest.x + toChest.y * toChest.y + toChest.z * toChest.z);
             if (chestLength < 1e-3f ||
@@ -543,11 +560,6 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             }
             glance = true;
         }
-        game::Vector3 toEyeDirection{toEye.x / distance, toEye.y / distance, toEye.z / distance};
-        if (!game::GameCommon_HasLineOfSight(&from, &toEyeDirection, kLosFovDeg, enemy, visionBlock, false)) {
-            return true;
-        }
-
         int appliedMs = static_cast<int>((glance ? glanceMs : stunMs) * DistanceFalloff(distance, range));
         if (appliedMs <= kMinStunMs) {
             appliedMs = kMinStunMs + 1;
@@ -566,27 +578,36 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
 
         const uint32_t id = game::Entity_Common_m_id(enemy);
         Exposed& exposed = g_exposed[id];
-        const int exposureGapMs = static_cast<int>(std::clamp(g_settings.blindSteadyGapS, 0.0f, 10.0f) * 1000.0f);
         const bool newExposure = now < exposed.lastLitMs || now - exposed.lastLitMs > exposureGapMs;
-        exposed.lastLitMs = now;
-        const int minIntervalMs = static_cast<int>(std::clamp(g_settings.blindMinIntervalS, 0.0f, 10.0f) * 1000.0f);
         const int appliedRefreshMs = std::max(appliedMs / 2, minIntervalMs);
-        if (strobing) {
-            if (now >= exposed.lastStunMs && now - exposed.lastStunMs < appliedRefreshMs) {
-                return true; // the last flash already stunned it
+        const bool inRefresh = strobing && now >= exposed.lastStunMs && now - exposed.lastStunMs < appliedRefreshMs;
+        const bool adapted = !strobing && !newExposure;
+        game::Vector3 toEyeDirection{toEye.x / distance, toEye.y / distance, toEye.z / distance};
+        if (inRefresh || adapted) {
+            // Already exposed: keep the exposure fresh without a LOS raycast every frame, but recheck it now and
+            // then so a target behind a wall stops counting as lit.
+            if (now >= exposed.lastLosCheckMs && now - exposed.lastLosCheckMs < losRecheckMs) {
+                exposed.lastLitMs = now;
+                return true;
             }
-        } else if (!newExposure) {
-            return true; // steady light on an already dazzled face: the enemy has adapted
+            if (!game::GameCommon_HasLineOfSight(&from, &toEyeDirection, kLosFovDeg, enemy, visionBlock, false)) {
+                return true;
+            }
+            exposed.lastLosCheckMs = now;
+            exposed.lastLitMs = now;
+            return true;
         }
+        if (!game::GameCommon_HasLineOfSight(&from, &toEyeDirection, kLosFovDeg, enemy, visionBlock, false)) {
+            return true;
+        }
+        exposed.lastLosCheckMs = now;
+        exposed.lastLitMs = now;
 
         void* serverHuman = BlindGame::GetEntityHuman(server, id);
         if (!serverHuman) {
             return true;
         }
         // Panic fire is off for now: PanicFire() below is kept, but not called (and has no setting in the menus).
-        if (newExposure && g_settings.blindRing) {
-            PlayBlindRing(now);
-        }
         const bool shouted = newExposure && RollChance(g_settings.blindShout) &&
                              PlayVoice(kBlindCries, static_cast<int>(std::size(kBlindCries)), exposed, now, id);
         BlindGame::CmdStun(serverHuman, appliedMs);
@@ -597,11 +618,14 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         if (glance) {
             ++g_glanceUsed;
         }
-        game::api->Log("blind: trooper %u stunned %s %u for %.2f s (%.1f m, %s; eye offset %.2f m, %s%s%s)",
-                       game::Entity_Common_m_id(human), isEnemy ? "enemy" : "teammate", id, appliedMs / 1000.0f,
-                       distance, strobing ? "strobe" : "steady", std::sqrt(std::max(lateral2, 0.0f)),
-                       glance ? "glance" : "eye", shouted ? ", shouted" : "",
-                       BlindGame::CmdPinned ? ", pinned" : "");
+        // One line per new exposure: strobe refreshes would otherwise log repeatedly for the same target.
+        if (newExposure) {
+            game::api->Log("blind: trooper %u stunned %s %u for %.2f s (%.1f m, %s; eye offset %.2f m, %s%s%s)",
+                           game::Entity_Common_m_id(human), isEnemy ? "enemy" : "teammate", id,
+                           appliedMs / 1000.0f, distance, strobing ? "strobe" : "steady",
+                           std::sqrt(std::max(lateral2, 0.0f)), glance ? "glance" : "eye",
+                           shouted ? ", shouted" : "", BlindGame::CmdPinned ? ", pinned" : "");
+        }
         return true;
     });
 }

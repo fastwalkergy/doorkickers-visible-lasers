@@ -60,7 +60,7 @@ Shine a tactical light into an enemy's eyes and it applies the game's own flashb
 - **Back-lit alert**: a light covering an enemy's turned back alerts it and it turns to investigate the light (can be turned off)
 - **Shout**: rolled only on a new exposure / new blind; 25% by default when dazzled and 45% when alerted by a light on the turned back, picked at random without immediate repeats from two blind cries / three shouts; global cooldown 2.5 s, 8 s per enemy; the voice stops as soon as the enemy dies
 - **Teammates & goggles**: enemies only by default; when teammate blinding is enabled, teammates can wear goggles to ignore glances and take half the time from a direct eye hit
-- **Sound**: a switch click plays when a light is turned on/off (hotkey/button) and when the automatic engagement strobe starts and stops; a short tinnitus ring plays on a new dazzle (on by default, at most once per second); continuous strobing stays silent
+- **Sound**: a switch click plays when a light is turned on/off (hotkey/button) and when the automatic engagement strobe starts and stops; continuous strobing stays silent
 
 Blinding lasts 1.5 s by default; set **Light blinds** to 0 to turn it off. Glance share, facing cone, eye-hit radius, distance falloff, shouts, back-lit alert and more are all adjustable in the settings.
 

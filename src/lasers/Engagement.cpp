@@ -15,10 +15,12 @@ constexpr float kAimConeDeg = 10.0f; // either side of the aim
 constexpr float kPi = 3.14159265f;
 constexpr uint32_t kStrobeOffsetMs = 137; // per trooper id
 constexpr float kEyeHeightM = 1.8f; // as the game's sight checks
+constexpr int kAimCheckMs = 100; // rescan the aimed enemy at most this often (while aimSettleS > 0)
 
 struct Aim {
-    uint32_t enemy;
+    uint32_t enemy; // 0: cached "no enemy aimed at"
     int since;
+    int checkedMs;
 };
 
 std::unordered_map<void*, int> g_lastEngaged; // by Human_Client, game time
@@ -51,9 +53,9 @@ uint32_t AimedEnemy(void* human)
     }
 
     const game::Vector3& from = game::Entity_Common_m_origin(human);
-    game::Vector3 eye{from.x, kEyeHeightM, from.z};
+    game::Vector3 eye{from.x, from.y + kEyeHeightM, from.z};
     game::Vector3 level{aim.x / aimLength, 0.0f, aim.z / aimLength};
-    float minCos = std::cos(kAimConeDeg * kPi / 180.0f);
+    static const float minCos = std::cos(kAimConeDeg * kPi / 180.0f);
     uint32_t visionBlock = static_cast<uint32_t>(game::COL_VISION_BLOCK.Get());
     uint32_t nearest = 0;
     float nearestDistance = kAimRangeM;
@@ -81,18 +83,32 @@ uint32_t AimedEnemy(void* human)
 
 bool AimSettled(void* human, int now, float settleS)
 {
-    uint32_t enemy = AimedEnemy(human);
-    if (enemy == 0) {
-        g_aims.erase(human);
-        return false;
+    const int settleMs = static_cast<int>(settleS * 1000.0f);
+    const int checkMs = settleMs > 0 ? kAimCheckMs : 0;
+    auto found = g_aims.find(human);
+    if (checkMs > 0 && found != g_aims.end() && now >= found->second.checkedMs &&
+        now - found->second.checkedMs < checkMs) {
+        if (found->second.enemy == 0) {
+            return false;
+        }
+        return now - found->second.since >= settleMs;
     }
 
-    auto found = g_aims.find(human);
-    if (found == g_aims.end() || found->second.enemy != enemy || now < found->second.since) {
-        g_aims[human] = {enemy, now};
-        return settleS <= 0.0f;
+    uint32_t enemy = AimedEnemy(human);
+    if (enemy == 0) {
+        if (checkMs > 0) {
+            g_aims[human] = {0, now, now}; // cache "not aiming" for a short while
+        } else {
+            g_aims.erase(human);
+        }
+        return false;
     }
-    return now - found->second.since >= static_cast<int>(settleS * 1000.0f);
+    if (found == g_aims.end() || found->second.enemy != enemy || now < found->second.since) {
+        g_aims[human] = {enemy, now, now};
+        return settleMs <= 0;
+    }
+    found->second.checkedMs = now;
+    return now - found->second.since >= settleMs;
 }
 
 // One event per round. Door breaching shots don't count.

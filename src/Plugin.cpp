@@ -227,7 +227,6 @@ void LoadSettings()
         s.blindBackAlert = ReadInt(L"blindBackAlert", s.blindBackAlert) != 0;
         s.blindShout = ReadFloat(L"blindShout", s.blindShout, kShoutRange);
         s.blindBackShout = ReadFloat(L"blindBackShout", s.blindBackShout, kShoutRange);
-        s.blindRing = ReadInt(L"blindRing", s.blindRing) != 0;
         s.blindGlancePct = ReadFloat(L"blindGlancePct", s.blindGlancePct, kGlancePctRange);
         s.blindEyeRadiusM = ReadFloat(L"blindEyeRadiusM", s.blindEyeRadiusM, kEyeRadiusRange);
         s.blindFaceConeDeg = ReadFloat(L"blindFaceConeDeg", s.blindFaceConeDeg, kFaceConeRange);
@@ -475,10 +474,6 @@ void AddOptions()
               "Percent chance that an enemy newly alerted by a light on its turned back plays a shout (one of three "
               "voice clips at random), rolled once per new exposure; 0 = silent",
               &g_settings.blindBackShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
-    AddOption(DK2ML_OPTION_BOOL, "Blind ring sound",
-              "Play a short tinnitus ring when a human is newly dazzled (not on every strobe re-dazzle; at most once "
-              "per second)",
-              &g_settings.blindRing);
     AddOption(DK2ML_OPTION_FLOAT, "Glance blind time",
               "A glance (strobe in view, beam off the eyes) lasts this percent of a direct eye hit's blind",
               &g_settings.blindGlancePct, kGlancePctRange.min, kGlancePctRange.max, "%.0f %%");
@@ -639,7 +634,6 @@ void Settings_Save()
     out.Int(L"blindBackAlert", s.blindBackAlert);
     out.Float(L"blindShout", s.blindShout);
     out.Float(L"blindBackShout", s.blindBackShout);
-    out.Int(L"blindRing", s.blindRing);
     out.Float(L"blindGlancePct", s.blindGlancePct);
     out.Float(L"blindEyeRadiusM", s.blindEyeRadiusM);
     out.Float(L"blindFaceConeDeg", s.blindFaceConeDeg);
