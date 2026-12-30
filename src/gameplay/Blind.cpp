@@ -284,8 +284,10 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         const int appliedRefreshMs = std::max(boostedMs / 2, minIntervalMs);
         const bool inRefresh = strobing && now >= exposed.lastStunMs && now - exposed.lastStunMs < appliedRefreshMs;
         const bool adapted = !strobing && !newExposure;
+        // Another trooper's light already stunned this target in this very frame: apply the stacked duration now.
+        const bool stackApply = stackMul > 1.0f && activeLights > 1 && exposed.lastStunMs == now;
         game::Vector3 toEyeDirection{toEye.x / distance, toEye.y / distance, toEye.z / distance};
-        if (inRefresh || adapted) {
+        if (!stackApply && (inRefresh || adapted)) {
             // Already exposed: keep the exposure fresh without a LOS raycast every frame, but recheck it now and
             // then so a target behind a wall stops counting as lit.
             if (now >= exposed.lastLosCheckMs && now - exposed.lastLosCheckMs < losRecheckMs) {
@@ -299,7 +301,8 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             exposed.lastLitMs = now;
             return true;
         }
-        if (!game::GameCommon_HasLineOfSight(&from, &toEyeDirection, kLosFovDeg, enemy, visionBlock, false)) {
+        if (!stackApply &&
+            !game::GameCommon_HasLineOfSight(&from, &toEyeDirection, kLosFovDeg, enemy, visionBlock, false)) {
             return true;
         }
         exposed.lastLosCheckMs = now;
@@ -320,8 +323,13 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             Blind_SurrenderAfterDazzle(enemy, serverHuman, id, newExposure);
         }
         exposed.lastStunMs = now;
-        if (glance) {
+        if (glance && !stackApply) {
             ++g_glanceUsed;
+        }
+        if (stackApply && (now < exposed.lastStackLogMs || now - exposed.lastStackLogMs > exposureGapMs)) {
+            game::api->Log("blind: %u hit by %d lights, stunned %.2f s (x%.2f)", id, activeLights,
+                           boostedMs / 1000.0f, stackMul);
+            exposed.lastStackLogMs = now;
         }
         // One line per new exposure: strobe refreshes would otherwise log repeatedly for the same target.
         if (newExposure) {

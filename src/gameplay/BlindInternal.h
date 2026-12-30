@@ -18,6 +18,7 @@ struct Exposed {
     int lastLosCheckMs = -1000000; // last frame LOS was confirmed while already exposed
     int lastBackMs = -1000000;     // last frame the light was on the enemy's back
     int lastVoiceMs = -1000000;    // last time this enemy played a shout or cry
+    int lastStackLogMs = -1000000; // last time extra-light stacking was logged
     struct LightHit {
         uint32_t trooperId = 0;
         int ms = -1000000;
