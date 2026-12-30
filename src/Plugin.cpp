@@ -452,9 +452,6 @@ void AddOptions()
               "light dazzles once per exposure; the Engagement behavior's Strobe keeps re-dazzling. Strobe light in "
               "view without the beam on the eyes (a glance) gives the share set below",
               &g_settings.blindS, kBlindRange.min, kBlindRange.max, "%.2f s");
-    AddOption(DK2ML_OPTION_FLOAT, "Panic fire chance",
-              "Percent chance that a blinded enemy carrying a gun fires wildly in a random direction instead of being "
-              "stunned; 0 = never", &g_settings.blindPanic, kPanicRange.min, kPanicRange.max, "%.0f %%");
     AddOption(DK2ML_OPTION_INT, "Glance targets per flash",
               "How many humans at most a strobe light seen in view (a glance: light in the cone, beam not on the "
               "eyes) dazzles at once, per the glance window below; 0 = no limit. Direct eye hits are not limited",
@@ -490,12 +487,6 @@ void AddOptions()
     AddOption(DK2ML_OPTION_FLOAT, "Blind left at range edge",
               "Percent of the blind left at the light's range edge (distance falloff); 100 = no falloff",
               &g_settings.blindFalloffFarPct, kFalloffFarRange.min, kFalloffFarRange.max, "%.0f %%");
-    AddOption(DK2ML_OPTION_FLOAT, "Panic fire distance min",
-              "Panic wild fire: nearest distance from the enemy to the random point it fires at", &g_settings.blindPanicMinM,
-              kPanicDistRange.min, kPanicDistRange.max, "%.1f m");
-    AddOption(DK2ML_OPTION_FLOAT, "Panic fire distance max",
-              "Panic wild fire: farthest distance from the enemy to the random point it fires at", &g_settings.blindPanicMaxM,
-              kPanicDistRange.min, kPanicDistRange.max, "%.1f m");
     AddOption(DK2ML_OPTION_FLOAT, "Eye height fallback",
               "Eye height above the feet, used when the game's eye position can't be read", &g_settings.blindEyeHeightM,
               kEyeHeightRange.min, kEyeHeightRange.max, "%.2f m");

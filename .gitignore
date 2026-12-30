@@ -36,3 +36,6 @@
 *.swp
 build/
 dist/
+
+# Local review notes (never tracked).
+/REVIEW_NOTES.md

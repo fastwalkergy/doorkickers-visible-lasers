@@ -48,8 +48,6 @@ extern dk2ml::Fn<bool(const Vector3* eye, const Vector3* dir, float fovDeg, cons
 extern dk2ml::Fn<void(void* light)> Light_Client_Init;
 // a runtime SoundEmitter template (the weapon light's switch click); CreateRuntimeEntity doesn't call Init
 extern dk2ml::Fn<void(void*)> SoundEmitter_Client_Init;
-// (eye position, look-at point); filled even when it returns false
-extern dk2ml::Fn<bool(void*, Vector3*, Vector3*)> Human_Client_GetEyePos;
 
 // --- globals (dereference: null while the object doesn't exist) ---
 extern dk2ml::Global<void*> g_pGameCommon;
@@ -128,22 +126,6 @@ extern dk2ml::Field<const char*> HashedString_m_pString;
 
 extern dk2ml::Field<void*> GameGUI_m_pChatBox;
 extern dk2ml::Field<bool> GUI_Item_m_hidden;
-
-// --- gameplay: light blinding (server side, what a flashbang's stun does) ---
-// ms; ignores <= 150; sets m_stunnedUntil = max(m_stunnedUntil, server game time + ms) and stops the human's commands
-extern dk2ml::Fn<void(void*, int)> Human_Server_CmdStun;
-extern dk2ml::Global<void*> g_pGameServer;
-extern dk2ml::Fn<void(void*, const void*)> AI_Brain_AddEvent; // AI::Brain::AddEvent(const sAwarenessEvent&)
-extern dk2ml::Fn<void*(void*, uint32_t)> GameServer_GetEntityHuman; // GameServer::GetEntity<Human_Server>(id)
-// panic fire: what the AI uses to shoot. CreateQueueCommand(cmd, process fn, second fn); the address of the shoot
-// process function is only passed along. sCommand fields used: +0x10 and +0x1c Vector3 points, +0x58 AI index, +4 state
-extern dk2ml::Fn<void*(void*, int, void*, void*)> Human_Server_CreateQueueCommand;
-extern dk2ml::Fn<void*(void*, void*)> Human_Server_ProcessCmdShootFirearmProjectile;
-extern dk2ml::Fn<void*(void*, int)> Human_Server_TryFindQueuedCommand; // (eHumanCommand) -> sCommand* or null
-extern dk2ml::Enum HUMAN_CMD_SHOOT_FIREARM_PROJECTILE;
-// blind extras: the pinned-down state (status command 7, may shout on its own), and a client voiceline
-extern dk2ml::Fn<void(void*)> Human_Server_CmdPinned;
-extern dk2ml::Fn<void(void*, const char*, bool)> Human_Client_PlayVoiceline;
 
 // --- enum values ---
 extern dk2ml::Enum CGAMESTATE_RUNNING;

@@ -20,28 +20,74 @@ constexpr int kMinStunMs = 150;       // CmdStun does something else for duratio
 constexpr float kLosFovDeg = 120.0f;  // HasLineOfSight also tests the angle: wide, the cone is tested here
 const char* const kShoutVoiceline = "VOX_AI_PINNED_DOWN"; // what the game plays for a pinned-down human
 
-// Human_Server layout used by the AI's shoot command (from the 1.16 build's ProcessCmdShootFirearmProjectile and the
-// AI code that queues it). Fixed offsets: recheck them against the PDB when the game updates.
-constexpr int kCmdStateOffset = 4;      // int: 0 = set the shot up, 1 = continue it
-constexpr int kCmdPointAOffset = 0x10;  // Vector3: aim point (goes to Human_Server+0x240 for the shot)
-constexpr int kCmdPointBOffset = 0x1c;  // Vector3: target point (range, weapon target)
-constexpr int kCmdAiIndexOffset = 0x58; // int: index of the human's active AI in the +0x12c0 array
-constexpr int kAiArrayOffset = 0x12c0;  // void*[kMaxAiCount]
-constexpr int kActiveAiOffset = 0x1398; // void*: the human's active AI
-constexpr int kMaxAiCount = 27;
-constexpr int kWeaponOffset = 0x14c0;    // Human_Server: the equipped item's server object (*void)
-constexpr int kAiStateOffset = 0x2c;     // the AI's state: ProcessCmdShootFirearmProjectile wants 3 or 5
-constexpr int kAiAmmoOffset = 0x3c;      // >> 16: something like rounds in the magazine; 0 = won't shoot
-constexpr int kWeaponTypeOffset = 0x10;  // the server item's type: 2 = what the shot needs
-constexpr int kPanicCheckMs = 500;
+// What the server-side gun has to be in for a shot: the game's own shoot command only fires in these two states.
+constexpr int kStateGuarded = 3;            // eEquipmentState::FIREARM_STATE_GUARDED
+constexpr int kStateReadied = 5;            // eEquipmentState::FIREARM_STATE_READIED
+constexpr float kServerEyeHeightM = 1.47f;  // y the game adds to the origin for AI::Human_TryShootingFirearm's from
+constexpr float kPointTargetRadiusM = 0.4f; // target radius the game's point-target shoot commands pass
 
-struct PanicCheck {
-    void* serverHuman = nullptr;
-    void* cmd = nullptr;
-    int startMs = 0;
+// Firearm::Fire's last argument (PDB `sFirearmShoot`, 40 bytes): the per-shot modifiers the AI's shoot path fills in.
+struct FirearmShoot {
+    float targetDist = 0.0f;            // 0x00
+    float targetRadius = 0.0f;          // 0x04
+    float accuracyAdd = 0.0f;           // 0x08
+    float critChanceAdd = 0.0f;         // 0x0c
+    float critChanceMul = 1.0f;         // 0x10
+    float rpsAdd = 0.0f;                // 0x14
+    float customRoundsPerSecond = 0.0f; // 0x18: <= 0 uses the ammo template's rate
+    float suppressionScale = 1.0f;      // 0x1c
+    float coverReduction = 0.0f;        // 0x20
+    bool ignoreArmor = false;           // 0x24
+    bool noAISoundEvent = false;        // 0x25: false = the shot reports a loud gunshot to the AI
 };
+static_assert(sizeof(FirearmShoot) == 40);
 
-PanicCheck g_panicCheck; // the last queued panic command, checked once after kPanicCheckMs
+// All the game internals the blind feature touches, in one class. Every binding is resolved by name from the game's
+// PDB at load (dk2ml: no address, no fixed offset in here). A name missing from a new game build is logged once by
+// ResolveAll, the matching Can...() goes false, and only that part of the feature is skipped: the mod and the other
+// parts keep working. The shared names (Equipment_Template::type, Human_Client::m_pEquippedItem, ...) stay in
+// game\Game.cpp.
+class BlindGame {
+  public:
+    // What a flashbang's stun does: Human_Server::CmdStun(ms), the server and its entity table.
+    // ms; ignores <= 150; sets m_stunnedUntil = max(m_stunnedUntil, server game time + ms) and stops its commands.
+    static inline dk2ml::Fn<void(void*, int)> CmdStun{"?CmdStun@Human_Server@@QEAAXH@Z", dk2ml::Optional};
+    static inline dk2ml::Global<void*> g_pGameServer{"g_pGameServer", dk2ml::Optional};
+    static inline dk2ml::Fn<void*(void*, uint32_t)> GetEntityHuman{
+        "??$GetEntity@VHuman_Server@@@GameServer@@QEAAPEAVHuman_Server@@I@Z", dk2ml::Optional};
+
+    // Panic fire: Firearm::Fire, the call AI::Human_TryShootingFirearm makes to loose one round (from = eye
+    // position, to = unit aim direction, targetDist = 2D range, targetRadius = target size), and the server-side gun
+    // it fires: Human_Server::m_pEquippedItem -> Equipment (m_pTemplate, m_state, m_quantity: rounds in the gun).
+    static inline dk2ml::Fn<bool(void*, const game::Vector3& from, const game::Vector3& to, float targetDist,
+                                  float targetRadius, const FirearmShoot& shoot)>
+        FirearmFire{"?Fire@Firearm@@QEAA_NAEBVVector3@@0MMAEBUsFirearmShoot@@@Z", dk2ml::Optional};
+    static inline dk2ml::Field<void*> Human_m_pEquippedItem{"Human_Server", "m_pEquippedItem", dk2ml::Optional};
+    static inline dk2ml::Field<void*> Equipment_m_pTemplate{"Equipment", "m_pTemplate", dk2ml::Optional};
+    static inline dk2ml::Field<int> Equipment_m_state{"Equipment", "m_state", dk2ml::Optional};
+    static inline dk2ml::Field<uint16_t> Equipment_m_quantity{"Equipment", "m_quantity", dk2ml::Optional};
+
+    // Back alert: AI::Brain::AddEvent(sAwarenessEvent) and Human_Server::m_pBrain.
+    static inline dk2ml::Fn<void(void*, const void*)> BrainAddEvent{
+        "?AddEvent@Brain@AI@@QEAAXAEBUsAwarenessEvent@2@@Z", dk2ml::Optional};
+    static inline dk2ml::Field<void*> Human_m_pBrain{"Human_Server", "m_pBrain", dk2ml::Optional};
+
+    // Extras: the enemy's eye and look-at points (filled even when it returns false), the pinned-down state (status
+    // command 7, may shout on its own), and a client voiceline.
+    static inline dk2ml::Fn<bool(void*, game::Vector3*, game::Vector3*)> GetEyePos{
+        "?GetEyePos@Human_Client@@QEBA_NAEAVVector3@@0@Z", dk2ml::Optional};
+    static inline dk2ml::Fn<void(void*)> CmdPinned{"Human_Server::CmdPinned", dk2ml::Optional};
+    static inline dk2ml::Fn<void(void*, const char*, bool)> PlayVoiceline{"Human_Client::PlayVoiceline",
+                                                                            dk2ml::Optional};
+
+    static bool CanStun() { return CmdStun && g_pGameServer && GetEntityHuman; }
+    static bool CanPanicFire()
+    {
+        return FirearmFire && Human_m_pEquippedItem.Resolved() && Equipment_m_pTemplate.Resolved() &&
+               Equipment_m_state.Resolved() && Equipment_m_quantity.Resolved();
+    }
+    static bool CanAlertBack() { return BrainAddEvent && Human_m_pBrain.Resolved(); }
+};
 
 struct Exposed {
     int lastLitMs = 0;  // last frame the light was on the enemy's face
@@ -86,69 +132,64 @@ float DistanceFalloff(float distance, float range)
     return 1.0f - t * (1.0f - far);
 }
 
-bool PanicFireReady()
+// Panic fire is switched off for now (no setting, nothing calls these): kept so it can be turned back on by
+// calling PanicFire() from Blind_Update and restoring the menu options.
+[[maybe_unused]] bool PanicFireReady()
 {
-    return game::Human_Server_CreateQueueCommand && game::Human_Server_ProcessCmdShootFirearmProjectile &&
-           game::HUMAN_CMD_SHOOT_FIREARM_PROJECTILE.Resolved();
+    return BlindGame::CanPanicFire();
 }
 
-bool HasGun(void* enemy)
+[[maybe_unused]] bool HasGun(void* enemy)
 {
     void* item = game::Human_Client_m_pEquippedItem(enemy);
     return item && game::Equipment_Template_type(item) == static_cast<int>(game::EQUIPMENT_FIREARM.Get());
 }
 
-// The index ProcessCmdShootFirearmProjectile expects at cmd+0x58: the human's active AI's slot in the +0x12c0 array.
-int AiIndex(void* serverHuman)
+// Fires the enemy's gun once toward a random point with Firearm::Fire (the call AI::Human_TryShootingFirearm makes
+// to loose one round): the shot does the damage, the muzzle flash and the loud gunshot AI event. Returns false, so
+// the caller falls back to the stun, while the gun isn't ready to shoot (holstered, reloading, firing, empty...).
+[[maybe_unused]] bool PanicFire(void* serverHuman, const game::Vector3& origin, uint32_t id, game::Vector3* pointOut)
 {
-    void* active = dk2ml::At<void*>(serverHuman, kActiveAiOffset);
-    if (!active) {
-        return -1;
+    if (!BlindGame::CanPanicFire()) {
+        return false;
     }
-    for (int i = 0; i < kMaxAiCount; ++i) {
-        if (dk2ml::At<void*>(serverHuman, kAiArrayOffset + i * 8) == active) {
-            return i;
-        }
+    void* item = BlindGame::Human_m_pEquippedItem(serverHuman);
+    void* tmpl = item ? BlindGame::Equipment_m_pTemplate(item) : nullptr;
+    const int state = item ? BlindGame::Equipment_m_state(item) : -1;
+    const uint16_t rounds = item ? BlindGame::Equipment_m_quantity(item) : 0;
+    const int type = tmpl ? game::Equipment_Template_type(tmpl) : -1;
+    game::api->Log("blind: enemy %u panic check: item %p type %d state %d rounds %u", id, item, type, state, rounds);
+    if (!item || type != static_cast<int>(game::EQUIPMENT_FIREARM.Get()) ||
+        (state != kStateGuarded && state != kStateReadied) || rounds == 0) {
+        return false;
     }
-    return -1;
-}
 
-// Queues the AI's own shoot command toward a random point: the enemy fires wildly where it happens to point.
-bool PanicFire(void* serverHuman, const game::Vector3& origin, uint32_t id, int now, game::Vector3* pointOut)
-{
-    if (!PanicFireReady()) {
-        return false;
-    }
-    int aiIndex = AiIndex(serverHuman);
-    if (aiIndex < 0) {
-        return false;
-    }
-    void* ai = dk2ml::At<void*>(serverHuman, kActiveAiOffset);
-    void* weapon = dk2ml::At<void*>(serverHuman, kWeaponOffset);
-    game::api->Log("blind: enemy %u panic check: ai state %d, ammo %d, weapon %p type %d", id,
-                   ai ? dk2ml::At<int>(ai, kAiStateOffset) : -1, ai ? (dk2ml::At<int>(ai, kAiAmmoOffset) >> 16) : -1,
-                   weapon, weapon ? dk2ml::At<int>(weapon, kWeaponTypeOffset) : -1);
     std::uniform_real_distribution<float> angle(0.0f, 2.0f * kPi);
     const float panicMinM = std::min(g_settings.blindPanicMinM, g_settings.blindPanicMaxM);
     const float panicMaxM = std::max(g_settings.blindPanicMinM, g_settings.blindPanicMaxM);
     std::uniform_real_distribution<float> distance(panicMinM, panicMaxM);
     std::uniform_real_distribution<float> height(0.3f, 1.5f);
-    float a = angle(g_rng);
-    float d = distance(g_rng);
+    const float a = angle(g_rng);
+    const float d = distance(g_rng);
     game::Vector3 point{origin.x + std::cos(a) * d, origin.y + height(g_rng), origin.z + std::sin(a) * d};
 
-    void* cmd = game::Human_Server_CreateQueueCommand(serverHuman,
-                                                      static_cast<int>(game::HUMAN_CMD_SHOOT_FIREARM_PROJECTILE.Get()),
-                                                      game::Human_Server_ProcessCmdShootFirearmProjectile.Address(),
-                                                      nullptr);
-    if (!cmd) {
+    const game::Vector3 eye{origin.x, origin.y + kServerEyeHeightM, origin.z};
+    game::Vector3 to{point.x - eye.x, point.y - eye.y, point.z - eye.z};
+    const float range = std::sqrt(to.x * to.x + to.z * to.z); // the game passes the 2D distance
+    const float length = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+    if (length < 1e-3f) {
         return false;
     }
-    dk2ml::At<int>(cmd, kCmdStateOffset) = 0;
-    dk2ml::At<int>(cmd, kCmdAiIndexOffset) = aiIndex;
-    dk2ml::At<game::Vector3>(cmd, kCmdPointAOffset) = point;
-    dk2ml::At<game::Vector3>(cmd, kCmdPointBOffset) = point;
-    g_panicCheck = {serverHuman, cmd, now};
+    to.x /= length;
+    to.y /= length;
+    to.z /= length;
+    FirearmShoot shoot{};
+    shoot.targetDist = range;
+    shoot.targetRadius = kPointTargetRadiusM;
+    if (!BlindGame::FirearmFire(item, eye, to, shoot.targetDist, shoot.targetRadius, shoot)) {
+        game::api->Log("blind: enemy %u panic fire refused by the game (state %d rounds %u)", id, state, rounds);
+        return false;
+    }
     *pointOut = point;
     return true;
 }
@@ -179,7 +220,6 @@ bool LooksAtLight(void* enemy, float toLightX, float toLightZ)
     return cosine >= std::cos(std::clamp(g_settings.blindFaceConeDeg, 1.0f, 180.0f) * kPi / 180.0f);
 }
 
-constexpr int kBrainOffset = 0x14c0; // Human_Server::m_pBrain (PDB)
 constexpr int kEventHearCombat = 10; // AI::eEventType, the one a loud gunshot emits
 constexpr int kEventEquip = 7;       // AI::eEventSubtype::ST_EQUIPMENT
 
@@ -188,7 +228,7 @@ constexpr int kEventEquip = 7;       // AI::eEventSubtype::ST_EQUIPMENT
 void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& from, const game::Vector3& direction,
                float halfWidthCos, float range, bool eyeHit, int now)
 {
-    if (!game::AI_Brain_AddEvent) {
+    if (!BlindGame::CanAlertBack()) {
         return;
     }
     const game::Vector3& origin = game::Entity_Common_m_origin(enemy);
@@ -214,8 +254,8 @@ void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& fr
     if (!game::GameCommon_HasLineOfSight(&from, &toBodyDir, kLosFovDeg, enemy, visionBlock, false)) {
         return;
     }
-    void* serverHuman = game::GameServer_GetEntityHuman(server, id);
-    void* brain = serverHuman ? dk2ml::At<void*>(serverHuman, kBrainOffset) : nullptr;
+    void* serverHuman = BlindGame::GetEntityHuman(server, id);
+    void* brain = serverHuman ? BlindGame::Human_m_pBrain(serverHuman) : nullptr;
     if (!brain) {
         return;
     }
@@ -223,9 +263,9 @@ void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& fr
     event.type = kEventHearCombat;
     event.subType = kEventEquip;
     event.emitterId = game::Entity_Common_m_id(trooper);
-    event.emitter = game::GameServer_GetEntityHuman(server, event.emitterId);
+    event.emitter = BlindGame::GetEntityHuman(server, event.emitterId);
     event.location = from;
-    game::AI_Brain_AddEvent(brain, &event);
+    BlindGame::BrainAddEvent(brain, &event);
     game::api->Log("blind: enemy %u alerted from behind by trooper %u", id, event.emitterId);
 }
 
@@ -248,15 +288,15 @@ void Blind_MissionStart()
 
 void Blind_LogStatus()
 {
-    if (!game::Human_Server_CmdStun || !game::g_pGameServer || !game::GameServer_GetEntityHuman) {
+    if (!BlindGame::CanStun()) {
         game::api->Log("blind: off (server names missing: see the missing names above)");
         return;
     }
     game::api->Log("blind: ready (Light blinds %.2f s; eye hit full, strobe light in view %.0f%% as a glance; steady light "
-                   "dazzles once per exposure, strobe keeps re-dazzling%s; panic fire %.0f%% %s; teammates %s%s)",
+                   "dazzles once per exposure, strobe keeps re-dazzling%s; back alert %s; teammates %s%s)",
                    g_settings.blindS, GlanceFactor() * 100.0f,
-                   game::Human_Client_GetEyePos ? "" : ", no GetEyePos: eye height estimated", g_settings.blindPanic,
-                   PanicFireReady() ? "ready" : "unavailable",
+                   BlindGame::GetEyePos ? "" : ", no GetEyePos: eye height estimated",
+                   BlindGame::CanAlertBack() ? "ready" : "unavailable",
                    g_settings.blindTeammates ? "blinded" : "not blinded",
                    g_settings.blindTeammates && g_settings.blindGoggles ? " (wear goggles)" : "");
 }
@@ -264,30 +304,16 @@ void Blind_LogStatus()
 void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style)
 {
     const int stunMs = static_cast<int>(g_settings.blindS * 1000.0f);
-    if (stunMs <= kMinStunMs || !game::Human_Server_CmdStun || !game::g_pGameServer || !game::GameServer_GetEntityHuman) {
+    if (stunMs <= kMinStunMs || !BlindGame::CanStun()) {
         return;
     }
-    void* server = *game::g_pGameServer;
+    void* server = *BlindGame::g_pGameServer;
     void* client = *game::g_pGameClient;
     if (!server || !client || game::Editing() || game::Entity_Common_m_health(human) <= 0) {
         return;
     }
 
     const int now = game::GameCommon_m_gameTime(client);
-    if (g_panicCheck.serverHuman && now >= g_panicCheck.startMs && now - g_panicCheck.startMs >= kPanicCheckMs) {
-        int cmdType = static_cast<int>(game::HUMAN_CMD_SHOOT_FIREARM_PROJECTILE.Get());
-        void* still = game::Human_Server_TryFindQueuedCommand
-                          ? game::Human_Server_TryFindQueuedCommand(g_panicCheck.serverHuman, cmdType)
-                          : nullptr;
-        if (still == g_panicCheck.cmd) {
-            game::api->Log("blind: panic cmd %p still queued after %d ms, state %d", g_panicCheck.cmd, kPanicCheckMs,
-                           dk2ml::At<int>(g_panicCheck.cmd, kCmdStateOffset));
-        } else {
-            game::api->Log("blind: panic cmd %p gone after %d ms (done, or dropped by the AI)", g_panicCheck.cmd,
-                           kPanicCheckMs);
-        }
-        g_panicCheck = {};
-    }
     const int glanceMs = static_cast<int>(stunMs * GlanceFactor());
     const bool strobing = StrobeShowing(human);
     const float range = style.rangeM;
@@ -322,8 +348,8 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         const game::Vector3& origin = game::Entity_Common_m_origin(enemy);
         game::Vector3 eye{origin.x, origin.y + std::clamp(g_settings.blindEyeHeightM, 0.0f, 5.0f), origin.z};
         game::Vector3 look{};
-        if (game::Human_Client_GetEyePos) {
-            game::Human_Client_GetEyePos(enemy, &eye, &look); // fills both even when it returns false
+        if (BlindGame::GetEyePos) {
+            BlindGame::GetEyePos(enemy, &eye, &look); // fills both even when it returns false
         }
 
         game::Vector3 toEye{eye.x - from.x, eye.y - from.y, eye.z - from.z};
@@ -394,31 +420,20 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             return true; // steady light on an already dazzled face: the enemy has adapted
         }
 
-        void* serverHuman = game::GameServer_GetEntityHuman(server, id);
+        void* serverHuman = BlindGame::GetEntityHuman(server, id);
         if (!serverHuman) {
             return true;
         }
-        // Panic: first the chance, then a gun, then wild fire in a random direction instead of the stun.
-        const int panicPercent = static_cast<int>(g_settings.blindPanic);
-        if (isEnemy && panicPercent > 0 && static_cast<int>(g_rng() % 100) < panicPercent && HasGun(enemy)) {
-            game::Vector3 point{};
-            if (PanicFire(serverHuman, origin, id, now, &point)) {
-                exposed.lastStunMs = now;
-                game::api->Log("blind: enemy %u panics and fires at (%.1f, %.1f, %.1f) (%.1f m, %s; eye offset %.2f m, %s)",
-                               id, point.x, point.y, point.z, distance, strobing ? "strobe" : "steady",
-                               std::sqrt(std::max(lateral2, 0.0f)), glance ? "glance" : "eye");
-                return true;
-            }
-        }
+        // Panic fire is off for now: PanicFire() below is kept, but not called (and has no setting in the menus).
         const bool shouted = g_settings.blindShout > 0.0f && static_cast<int>(g_rng() % 100) <
                                                            static_cast<int>(g_settings.blindShout) &&
-                             game::Human_Client_PlayVoiceline;
+                             BlindGame::PlayVoiceline;
         if (shouted) {
-            game::Human_Client_PlayVoiceline(enemy, kShoutVoiceline, false);
+            BlindGame::PlayVoiceline(enemy, kShoutVoiceline, false);
         }
-        game::Human_Server_CmdStun(serverHuman, appliedMs);
-        if (game::Human_Server_CmdPinned) {
-            game::Human_Server_CmdPinned(serverHuman); // pinned-down state on top of the stun
+        BlindGame::CmdStun(serverHuman, appliedMs);
+        if (BlindGame::CmdPinned) {
+            BlindGame::CmdPinned(serverHuman); // pinned-down state on top of the stun
         }
         exposed.lastStunMs = now;
         if (glance) {
@@ -428,7 +443,7 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
                        game::Entity_Common_m_id(human), isEnemy ? "enemy" : "teammate", id, appliedMs / 1000.0f,
                        distance, strobing ? "strobe" : "steady", std::sqrt(std::max(lateral2, 0.0f)),
                        glance ? "glance" : "eye", shouted ? ", shouted" : "",
-                       game::Human_Server_CmdPinned ? ", pinned" : "");
+                       BlindGame::CmdPinned ? ", pinned" : "");
         return true;
     });
 }
