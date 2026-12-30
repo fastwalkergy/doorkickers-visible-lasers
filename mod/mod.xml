@@ -4,6 +4,9 @@
 
 保留原版全部功能：可见激光、红外激光、战术灯、按枪械自定义激光/灯光位置与颜色，以及交战行为（瞄准与射击时自动开激光、开灯或频闪），所有选项仍可在 Modloader 菜单中调整。
 
+[h1]汉化[/h1]
+可以订阅 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3864897450]Translation Framework（dk2_i18n）[/url] 模组。
+
 [h1]灯光致盲[/h1]
 用战术灯直射敌人眼睛会触发原版闪光弹的眩晕效果：
 [list]
@@ -13,9 +16,9 @@
 [*][b]背身惊动[/b]：灯光照到背对的敌人时会惊动它，使其转身调查灯光来源（可在设置中关闭）。
 [*][b]喊叫[/b]：被致盲时有概率喊出台词（默认 50%）。
 [*][b]队友[/b]：默认关闭，灯光只致盲敌人；开启后可让队友佩戴护目镜，免疫余光且直射眼睛时长减半。
+[*][b]音效[/b]：灯光开关（快捷键/按钮）以及交战行为自动爆闪的开始与结束时都会播放开关提示音；持续频闪期间不会重复播放。
 [/list]
 默认致盲时长 1.5 秒，将[b]灯光致盲（Light blinds）[/b]设为 0 可关闭。致盲时长、余光比例与目标上限、受光朝向角、眼睛命中半径、常亮适应时间、距离衰减、频闪重复致盲间隔、喊叫概率、背身惊动、队友致盲与护目镜均可在设置中调整。
-灯光开关（快捷键/按钮）以及交战行为自动爆闪的开始与结束时都会播放开关提示音；持续频闪期间不会重复播放。
 
 [h1]Settings / 设置[/h1]
 本改版使用自己的设置文件 [b]light_blind\settings.ini[/b]（位于 Modloader 配置目录），不会覆盖原版模组的 settings.ini。首次运行时会从原版设置复制一份；[b]Copy the original mod's settings / 复制原版模组的设置[/b] 按钮可随时重新导入。
@@ -30,9 +33,9 @@
 
 [b]Credits / 致谢：[/b]原版模组与代码作者 era (gabrweu)：https://github.com/gabrweu/doorkickers-visible-lasers。Light Blind 改版作者 GYXS (孤影)：https://github.com/fastwalkergy/doorkickers-visible-lasers。
 
-[b]汉化：[/b]想要汉化可以订阅 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3864897450]Translation Framework（dk2_i18n）[/url] 模组。
 
-[b]English[/b]
+
+[h1]English[/h1]
 [b]era's Lights and Lasers[/b], with tactical lights that actually blind.
 
 Visible lasers, IR lasers, tactical lights, per-gun laser/light origins, colors and the Engagement behavior (lights/lasers on or strobing while aiming and shooting) are all still here and configurable in the Modloader menu.
@@ -46,9 +49,9 @@ Shine a tactical light into an enemy&apos;s eyes and it applies the game&apos;s 
 [*][b]Back-lit alert[/b]: a light that covers an enemy&apos;s turned back alerts it and it turns to investigate the light (can be turned off in the settings).
 [*][b]Shout[/b]: a chance to shout a pinned-down voiceline when blinded (50% by default).
 [*][b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
+[*][b]Sound[/b]: turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; continuous strobing stays silent.
 [/list]
 Blinding is 1.5 s by default; set [b]Light blinds[/b] to 0 to turn it off. Duration, glance share and per-flash target cap, facing cone, eye-hit radius, steady exposure time, distance falloff, strobe re-dazzle interval, shout chance, back-lit alert, teammate blinding and goggles are all adjustable in the Modloader settings.
-Turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; continuous strobing stays silent.
 
 [h1]Settings[/h1]
 This version keeps its own settings in [b]light_blind\settings.ini[/b] inside the Modloader config folder, so it never overwrites the original mod&apos;s settings.ini. On first run it starts from a copy of the original mod&apos;s settings; the [b]Copy the original mod&apos;s settings[/b] button re-imports them at any time.
