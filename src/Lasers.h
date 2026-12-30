@@ -129,6 +129,7 @@ struct Settings {
     bool blindBackAlert = true; // a light on a turned back alerts the enemy (it investigates the light)
     float blindShout = 50.0f; // % chance a dazzled human plays a shout when the blind is applied
     float blindBackShout = 80.0f; // % chance an enemy alerted by its lit back plays a shout
+    bool blindRing = true;        // play the short tinnitus ring when a human is newly dazzled
     float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
     float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
     float blindFaceConeDeg = 60.0f;  // the human must look within this angle of the light; a turned back isn't blinded

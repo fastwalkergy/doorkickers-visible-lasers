@@ -23,9 +23,9 @@ A Light Blind fork of **era's Lights and Lasers** for Door Kickers 2: keeps all 
 - **余光**：频闪灯光出现在敌人视野中但光束未命中眼睛时，造成部分致盲，每次闪光窗口内限定目标数量
 - **距离衰减**：默认 2 米内满时长，灯光射程边缘剩 40%
 - **背身惊动**：灯光照到背对的敌人时会惊动它，使其转身调查灯光来源（可关闭）
-- **喊叫**：正面被致盲时有概率播放英文惊叫（默认 50%）；背身被灯照到惊动时概率更高（默认 80%）；每次从两段语音中随机挑一段
+- **喊叫**：正面被致盲时有概率播放英文惊叫（默认 50%，两段中随机）；背身被灯照到惊动时概率更高（默认 80%，三段中随机）
 - **队友致盲与护目镜**：默认只致盲敌人；开启队友致盲后，队友可佩戴护目镜，免疫余光且直射眼睛时长减半
-- **音效**：灯光开关（快捷键/按钮）以及交战自动爆闪的开始与结束时播放开关提示音；持续频闪不重复播放
+- **音效**：灯光开关（快捷键/按钮）以及交战自动爆闪的开始与结束时播放开关提示音；新致盲时播放短促耳鸣提示音（可关闭）；持续频闪不重复播放
 
 默认致盲时长 1.5 秒，将「灯光致盲 / Light blinds」设为 0 可关闭全部致盲效果。其余参数（余光比例、朝向角、眼睛命中半径、距离衰减、喊叫、背身惊动等）均可在设置中调整。
 
@@ -58,9 +58,9 @@ Shine a tactical light into an enemy's eyes and it applies the game's own flashb
 - **Glance**: a strobing light seen in view without the beam on the eyes gives a share of the blind, limited to a few targets per flash window
 - **Distance falloff**: full duration within 2 m, 40% left at the light's range edge by default
 - **Back-lit alert**: a light covering an enemy's turned back alerts it and it turns to investigate the light (can be turned off)
-- **Shout**: a chance to play one of two English shouts at random when blinded (50% by default), and a higher chance when alerted by a light on the turned back (80% by default)
+- **Shout**: a chance to play one of two blind cries at random when dazzled (50% by default), and a higher chance to play one of three shouts when alerted by a light on the turned back (80% by default)
 - **Teammates & goggles**: enemies only by default; when teammate blinding is enabled, teammates can wear goggles to ignore glances and take half the time from a direct eye hit
-- **Sound**: a switch click plays when a light is turned on/off (hotkey/button) and when the automatic engagement strobe starts and stops; continuous strobing stays silent
+- **Sound**: a switch click plays when a light is turned on/off (hotkey/button) and when the automatic engagement strobe starts and stops; a short tinnitus ring plays on a new dazzle (can be turned off); continuous strobing stays silent
 
 Blinding lasts 1.5 s by default; set **Light blinds** to 0 to turn it off. Glance share, facing cone, eye-hit radius, distance falloff, shouts, back-lit alert and more are all adjustable in the settings.
 

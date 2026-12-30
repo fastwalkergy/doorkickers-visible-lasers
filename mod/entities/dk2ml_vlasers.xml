@@ -25,7 +25,18 @@
 		<SoundEmitter soundID="dk2ml_vlasers_light_switch" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
 	</Entity>
 
-	<!-- the blind / back-alert shouts: one-shot SoundEmitters the plugin creates when a human shouts. -->
+	<!-- generated sounds: one-shot SoundEmitters the plugin creates when a human is dazzled, alerted from behind,
+	     or newly blinded (the short tinnitus ring). -->
+	<Entity name="dk2ml_vlasers_blind_cry_1" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
+		<PhysicalParams solid="false"/>
+		<SoundEmitter soundID="dk2ml_vlasers_blind_cry_1" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
+	</Entity>
+
+	<Entity name="dk2ml_vlasers_blind_cry_2" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
+		<PhysicalParams solid="false"/>
+		<SoundEmitter soundID="dk2ml_vlasers_blind_cry_2" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
+	</Entity>
+
 	<Entity name="dk2ml_vlasers_shout_1" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
 		<PhysicalParams solid="false"/>
 		<SoundEmitter soundID="dk2ml_vlasers_shout_1" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
@@ -34,6 +45,16 @@
 	<Entity name="dk2ml_vlasers_shout_2" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
 		<PhysicalParams solid="false"/>
 		<SoundEmitter soundID="dk2ml_vlasers_shout_2" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
+	</Entity>
+
+	<Entity name="dk2ml_vlasers_shout_3" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
+		<PhysicalParams solid="false"/>
+		<SoundEmitter soundID="dk2ml_vlasers_shout_3" volume="1" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
+	</Entity>
+
+	<Entity name="dk2ml_vlasers_blind_ring" type="SoundEmitter" editorAutoHeight="false" initialHeight="1.5" hideInEditor="true">
+		<PhysicalParams solid="false"/>
+		<SoundEmitter soundID="dk2ml_vlasers_blind_ring" volume="0.7" playCount="1" minAttenuationDistance="1000" maxAttenuationDistance="1000" disableEffects="true"/>
 	</Entity>
 
 </Entities>
