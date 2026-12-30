@@ -227,6 +227,8 @@ void LoadSettings()
         s.blindBackAlert = ReadInt(L"blindBackAlert", s.blindBackAlert) != 0;
         s.blindShout = ReadFloat(L"blindShout", s.blindShout, kShoutRange);
         s.blindBackShout = ReadFloat(L"blindBackShout", s.blindBackShout, kShoutRange);
+        s.blindAiSurrenderPct = ReadFloat(L"blindAiSurrenderPct", s.blindAiSurrenderPct, kAiSurrenderRange);
+        s.blindStackPct = ReadFloat(L"blindStackPct", s.blindStackPct, kBlindStackRange);
         s.blindGlancePct = ReadFloat(L"blindGlancePct", s.blindGlancePct, kGlancePctRange);
         s.blindEyeRadiusM = ReadFloat(L"blindEyeRadiusM", s.blindEyeRadiusM, kEyeRadiusRange);
         s.blindFaceConeDeg = ReadFloat(L"blindFaceConeDeg", s.blindFaceConeDeg, kFaceConeRange);
@@ -474,6 +476,14 @@ void AddOptions()
               "Percent chance that an enemy newly alerted by a light on its turned back plays a shout (one of three "
               "voice clips at random), rolled once per new exposure; 0 = silent",
               &g_settings.blindBackShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_FLOAT, "AI surrender on blind chance",
+              "Percent chance that a regular enemy dazzled on a new exposure gives up at once and becomes arrestable; "
+              "0 = off. Arrest targets (HVT) always surrender when dazzled, regardless of this setting",
+              &g_settings.blindAiSurrenderPct, kAiSurrenderRange.min, kAiSurrenderRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_FLOAT, "Extra blind per extra light %",
+              "Percent extra blind time for each additional trooper light actually dazzling the same target; 0 = off, "
+              "total capped at 3x; only lights covering the target count",
+              &g_settings.blindStackPct, kBlindStackRange.min, kBlindStackRange.max, "%.0f %%");
     AddOption(DK2ML_OPTION_FLOAT, "Glance blind time",
               "A glance (strobe in view, beam off the eyes) lasts this percent of a direct eye hit's blind",
               &g_settings.blindGlancePct, kGlancePctRange.min, kGlancePctRange.max, "%.0f %%");
@@ -634,6 +644,8 @@ void Settings_Save()
     out.Int(L"blindBackAlert", s.blindBackAlert);
     out.Float(L"blindShout", s.blindShout);
     out.Float(L"blindBackShout", s.blindBackShout);
+    out.Float(L"blindAiSurrenderPct", s.blindAiSurrenderPct);
+    out.Float(L"blindStackPct", s.blindStackPct);
     out.Float(L"blindGlancePct", s.blindGlancePct);
     out.Float(L"blindEyeRadiusM", s.blindEyeRadiusM);
     out.Float(L"blindFaceConeDeg", s.blindFaceConeDeg);

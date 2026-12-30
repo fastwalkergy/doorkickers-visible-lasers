@@ -42,3 +42,6 @@ dist/
 
 # Local old sound files kept for reference (never tracked).
 /mod/sounds/sfx/dk2ml_vlasers/*_old.wav
+
+# Local scratch / discarded files (never tracked).
+/junk/

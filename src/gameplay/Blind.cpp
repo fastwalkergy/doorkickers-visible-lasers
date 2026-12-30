@@ -3,7 +3,8 @@
 // A steady light dazzles once per exposure (the enemy then squints and turns away); the Engagement behavior's Strobe
 // keeps re-dazzling, so a strobing light holds the enemy stunned while it shines on the eyes.
 // Client frame only: called from Lights_Show while the light is on; the enemy is found in Human_Client_typeList and its
-// server human by entity id.
+// server human by entity id. Voice lines live in BlindVoice.cpp, surrender in BlindSurrender.cpp, the back alert in
+// BlindAlertBack.cpp and the disabled panic fire in BlindPanic.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -11,220 +12,51 @@
 #include <random>
 #include <unordered_map>
 
+#include "BlindGame.h"
+#include "BlindInternal.h"
 #include "Lasers.h"
 #include "game/Game.h"
 
+std::unordered_map<uint32_t, Exposed> g_exposed; // by enemy entity id, client game time
+
 namespace {
 
-constexpr float kPi = 3.14159265f;
-constexpr int kMinStunMs = 150;       // CmdStun does something else for durations <= 150
-constexpr float kLosFovDeg = 120.0f;  // HasLineOfSight also tests the angle: wide, the cone is tested here
-// One-shot sounds from mod/entities/dk2ml_vlasers.xml: the blind cries and back-alert shouts.
-enum SoundTemplate {
-    kSoundBlindCry1,
-    kSoundBlindCry2,
-    kSoundBackShout1,
-    kSoundBackShout2,
-    kSoundBackShout3,
-    kSoundCount
-};
-constexpr const char* kSoundTemplates[kSoundCount] = {
-    "dk2ml_vlasers_blind_cry_1", "dk2ml_vlasers_blind_cry_2", "dk2ml_vlasers_shout_1", "dk2ml_vlasers_shout_2",
-    "dk2ml_vlasers_shout_3",
-};
-constexpr SoundTemplate kBlindCries[] = {kSoundBlindCry1, kSoundBlindCry2};
-constexpr SoundTemplate kBackShouts[] = {kSoundBackShout1, kSoundBackShout2, kSoundBackShout3};
-
-// What the server-side gun has to be in for a shot: the game's own shoot command only fires in these two states.
-constexpr int kStateGuarded = 3;            // eEquipmentState::FIREARM_STATE_GUARDED
-constexpr int kStateReadied = 5;            // eEquipmentState::FIREARM_STATE_READIED
-constexpr float kServerEyeHeightM = 1.47f;  // y the game adds to the origin for AI::Human_TryShootingFirearm's from
-constexpr float kPointTargetRadiusM = 0.4f; // target radius the game's point-target shoot commands pass
-
-// Firearm::Fire's last argument (PDB `sFirearmShoot`, 40 bytes): the per-shot modifiers the AI's shoot path fills in.
-struct FirearmShoot {
-    float targetDist = 0.0f;            // 0x00
-    float targetRadius = 0.0f;          // 0x04
-    float accuracyAdd = 0.0f;           // 0x08
-    float critChanceAdd = 0.0f;         // 0x0c
-    float critChanceMul = 1.0f;         // 0x10
-    float rpsAdd = 0.0f;                // 0x14
-    float customRoundsPerSecond = 0.0f; // 0x18: <= 0 uses the ammo template's rate
-    float suppressionScale = 1.0f;      // 0x1c
-    float coverReduction = 0.0f;        // 0x20
-    bool ignoreArmor = false;           // 0x24
-    bool noAISoundEvent = false;        // 0x25: false = the shot reports a loud gunshot to the AI
-};
-static_assert(sizeof(FirearmShoot) == 40);
-
-// All the game internals the blind feature touches, in one class. Every binding is resolved by name from the game's
-// PDB at load (dk2ml: no address, no fixed offset in here). A name missing from a new game build is logged once by
-// ResolveAll, the matching Can...() goes false, and only that part of the feature is skipped: the mod and the other
-// parts keep working. The shared names (Equipment_Template::type, Human_Client::m_pEquippedItem, ...) stay in
-// game\Game.cpp.
-class BlindGame {
-  public:
-    // What a flashbang's stun does: Human_Server::CmdStun(ms), the server and its entity table.
-    // ms; ignores <= 150; sets m_stunnedUntil = max(m_stunnedUntil, server game time + ms) and stops its commands.
-    static inline dk2ml::Fn<void(void*, int)> CmdStun{"?CmdStun@Human_Server@@QEAAXH@Z", dk2ml::Optional};
-    static inline dk2ml::Global<void*> g_pGameServer{"g_pGameServer", dk2ml::Optional};
-    static inline dk2ml::Fn<void*(void*, uint32_t)> GetEntityHuman{
-        "??$GetEntity@VHuman_Server@@@GameServer@@QEAAPEAVHuman_Server@@I@Z", dk2ml::Optional};
-
-    // Panic fire: Firearm::Fire, the call AI::Human_TryShootingFirearm makes to loose one round (from = eye
-    // position, to = unit aim direction, targetDist = 2D range, targetRadius = target size), and the server-side gun
-    // it fires: Human_Server::m_pEquippedItem -> Equipment (m_pTemplate, m_state, m_quantity: rounds in the gun).
-    static inline dk2ml::Fn<bool(void*, const game::Vector3& from, const game::Vector3& to, float targetDist,
-                                  float targetRadius, const FirearmShoot& shoot)>
-        FirearmFire{"?Fire@Firearm@@QEAA_NAEBVVector3@@0MMAEBUsFirearmShoot@@@Z", dk2ml::Optional};
-    static inline dk2ml::Field<void*> Human_m_pEquippedItem{"Human_Server", "m_pEquippedItem", dk2ml::Optional};
-    static inline dk2ml::Field<void*> Equipment_m_pTemplate{"Equipment", "m_pTemplate", dk2ml::Optional};
-    static inline dk2ml::Field<int> Equipment_m_state{"Equipment", "m_state", dk2ml::Optional};
-    static inline dk2ml::Field<uint16_t> Equipment_m_quantity{"Equipment", "m_quantity", dk2ml::Optional};
-
-    // Back alert: AI::Brain::AddEvent(sAwarenessEvent) and Human_Server::m_pBrain.
-    static inline dk2ml::Fn<void(void*, const void*)> BrainAddEvent{
-        "?AddEvent@Brain@AI@@QEAAXAEBUsAwarenessEvent@2@@Z", dk2ml::Optional};
-    static inline dk2ml::Field<void*> Human_m_pBrain{"Human_Server", "m_pBrain", dk2ml::Optional};
-
-    // Extras: the enemy's eye and look-at points (filled even when it returns false) and the pinned-down state (status
-    // command 7, may shout on its own).
-    static inline dk2ml::Fn<bool(void*, game::Vector3*, game::Vector3*)> GetEyePos{
-        "?GetEyePos@Human_Client@@QEBA_NAEAVVector3@@0@Z", dk2ml::Optional};
-    static inline dk2ml::Fn<void(void*)> CmdPinned{"Human_Server::CmdPinned", dk2ml::Optional};
-
-    static bool CanStun() { return CmdStun && g_pGameServer && GetEntityHuman; }
-    static bool CanPanicFire()
-    {
-        return FirearmFire && Human_m_pEquippedItem.Resolved() && Equipment_m_pTemplate.Resolved() &&
-               Equipment_m_state.Resolved() && Equipment_m_quantity.Resolved();
-    }
-    static bool CanAlertBack() { return BrainAddEvent && Human_m_pBrain.Resolved(); }
-};
-
-struct Exposed {
-    int lastLitMs = -1000000;       // last frame the light was on the enemy's face
-    int lastStunMs = -1000000;      // last CmdStun / panic fire call
-    int lastLosCheckMs = -1000000;  // last frame LOS was confirmed while already exposed
-    int lastBackMs = -1000000;      // last frame the light was on the enemy's back
-    int lastVoiceMs = -1000000;     // last time this enemy played a shout or cry
-};
-
-// AI::sAwarenessEvent (PDB: 64 bytes) and the values of a loud gunshot's event in Human_Server/Firearm::Fire.
-struct AwarenessEvent {
-    int type;
-    int subType;
-    uint32_t emitterId;
-    uint32_t reserved;
-    void* emitter;
-    void* item;
-    game::Vector3 location;
-    float radius;
-    game::Vector3 v2;
-    float tail;
-};
-static_assert(sizeof(AwarenessEvent) == 64);
-
-std::unordered_map<uint32_t, Exposed> g_exposed; // by enemy entity id, client game time
 std::mt19937 g_rng{std::random_device{}()};
 int g_glanceWindowMs = 0; // start of the current glance budget window
 int g_glanceUsed = 0;     // glances applied in this window
 
-constexpr int kVoiceGlobalCooldownMs = 2500; // at most one blind cry / back-alert shout across all enemies
-constexpr int kVoiceHumanCooldownMs = 8000;  // and at most one per enemy
-int g_lastVoiceMs = -1000000;
-SoundTemplate g_lastVoiceTemplate = kSoundCount; // never matches a template
-
-// Sound clips: one-shot runtime SoundEmitters from the mod's entity XML, one slot per clip. Only the latest emitter
-// of each clip is kept; if it is still alive on the next play it is flagged for deletion, so emitters don't pile up.
-struct SoundEmitterSlot {
-    uint32_t id;
-    void* entity;
-    uint32_t sourceId; // the human that spoke; the emitter is stopped when it dies (0 = no source)
-};
-SoundEmitterSlot g_soundEmitters[kSoundCount];
-bool g_soundEmitterFailed[kSoundCount] = {};
-
-void* LiveEntity(const SoundEmitterSlot& piece)
+// Counts the lights dazzling the same human in this frame; the array is fixed and tiny (no allocation).
+// At most 4 sources are kept: an extra source replaces the oldest slot.
+int RecordLightHit(Exposed& exposed, uint32_t trooperId, int now)
 {
-    // Before ResolveAll (LoadSettings -> Blind_MissionStart) g_pGameClient has no address yet: don't touch it.
-    if (piece.id == 0 || piece.id >= game::kEntityPoolSize || !game::g_pGameClient) {
-        return nullptr;
-    }
-    void* client = *game::g_pGameClient;
-    if (!client) {
-        return nullptr;
-    }
-    void* const* pool = &dk2ml::At<void*>(client, game::GameCommon_m_entityPool.Offset());
-    return pool[piece.id] == piece.entity ? piece.entity : nullptr;
-}
-
-bool RollChance(float percent)
-{
-    return percent > 0.0f && static_cast<int>(g_rng() % 100) < static_cast<int>(percent);
-}
-
-bool InCooldown(int now, int lastMs, int cooldownMs)
-{
-    return now >= lastMs && now - lastMs < cooldownMs;
-}
-
-bool IsHumanAlive(uint32_t id)
-{
-    bool alive = false;
-    game::EachHuman([&](void* human) {
-        if (game::Entity_Common_m_id(human) == id && game::Entity_Common_m_health(human) > 0) {
-            alive = true;
-            return false;
+    int slot = -1;
+    int oldest = 0;
+    for (int i = 0; i < static_cast<int>(std::size(exposed.lights)); ++i) {
+        Exposed::LightHit& hit = exposed.lights[i];
+        if (hit.trooperId == trooperId) {
+            hit.ms = now;
+            slot = i;
         }
-        return true;
-    });
-    return alive;
-}
-
-// Client frame only. Returns false when the sound couldn't be created (e.g. the mod's sound data is missing).
-bool PlaySound(SoundTemplate sound, uint32_t sourceId)
-{
-    void* client = *game::g_pGameClient;
-    if (!client || !game::SoundEmitter_Client_Init || g_soundEmitterFailed[sound]) {
-        return false;
+        if (hit.trooperId == 0 || now < hit.ms || now - hit.ms > 2) {
+            if (slot < 0) {
+                slot = i;
+            }
+        } else if (hit.ms < exposed.lights[oldest].ms) {
+            oldest = i;
+        }
     }
-    if (void* previous = LiveEntity(g_soundEmitters[sound])) {
-        game::Entity_Common_m_flags(previous) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+    if (slot < 0) {
+        // All slots are fresh: replace the oldest source.
+        slot = oldest;
     }
-    g_soundEmitters[sound] = {};
-    void* entity = game::GameClient_CreateRuntimeEntity(client, kSoundTemplates[sound], nullptr, true);
-    if (!entity) {
-        g_soundEmitterFailed[sound] = true;
-        game::api->Log("couldn't create the \"%s\" sound emitter; no sound from it until the next mission",
-                       kSoundTemplates[sound]);
-        return false;
+    exposed.lights[slot] = {trooperId, now};
+    int active = 0;
+    for (const Exposed::LightHit& hit : exposed.lights) {
+        if (hit.trooperId != 0 && now >= hit.ms && now - hit.ms <= 2) {
+            ++active;
+        }
     }
-    game::SoundEmitter_Client_Init(entity);
-    g_soundEmitters[sound] = {game::Entity_Common_m_id(entity), entity, sourceId};
-    return true;
-}
-
-// Picks a random clip from the pool, never the same clip twice in a row, and applies the global and per-enemy
-// cooldowns. The cooldowns are game time, so they stop while paused and slow down with slow motion.
-bool PlayVoice(const SoundTemplate* pool, int count, Exposed& exposed, int now, uint32_t sourceId)
-{
-    if (count <= 0 || InCooldown(now, g_lastVoiceMs, kVoiceGlobalCooldownMs) ||
-        InCooldown(now, exposed.lastVoiceMs, kVoiceHumanCooldownMs)) {
-        return false;
-    }
-    int index = static_cast<int>(g_rng() % count);
-    if (count > 1 && pool[index] == g_lastVoiceTemplate) {
-        index = (index + 1) % count;
-    }
-    const SoundTemplate sound = pool[index];
-    if (!PlaySound(sound, sourceId)) {
-        return false;
-    }
-    g_lastVoiceMs = now;
-    g_lastVoiceTemplate = sound;
-    exposed.lastVoiceMs = now;
-    return true;
+    return active;
 }
 
 float GlanceFactor()
@@ -242,68 +74,6 @@ float DistanceFalloff(float distance, float range)
     }
     float t = std::min((distance - nearM) / (range - nearM), 1.0f);
     return 1.0f - t * (1.0f - far);
-}
-
-// Panic fire is switched off for now (no setting, nothing calls these): kept so it can be turned back on by
-// calling PanicFire() from Blind_Update and restoring the menu options.
-[[maybe_unused]] bool PanicFireReady()
-{
-    return BlindGame::CanPanicFire();
-}
-
-[[maybe_unused]] bool HasGun(void* enemy)
-{
-    void* item = game::Human_Client_m_pEquippedItem(enemy);
-    return item && game::Equipment_Template_type(item) == static_cast<int>(game::EQUIPMENT_FIREARM.Get());
-}
-
-// Fires the enemy's gun once toward a random point with Firearm::Fire (the call AI::Human_TryShootingFirearm makes
-// to loose one round): the shot does the damage, the muzzle flash and the loud gunshot AI event. Returns false, so
-// the caller falls back to the stun, while the gun isn't ready to shoot (holstered, reloading, firing, empty...).
-[[maybe_unused]] bool PanicFire(void* serverHuman, const game::Vector3& origin, uint32_t id, game::Vector3* pointOut)
-{
-    if (!BlindGame::CanPanicFire()) {
-        return false;
-    }
-    void* item = BlindGame::Human_m_pEquippedItem(serverHuman);
-    void* tmpl = item ? BlindGame::Equipment_m_pTemplate(item) : nullptr;
-    const int state = item ? BlindGame::Equipment_m_state(item) : -1;
-    const uint16_t rounds = item ? BlindGame::Equipment_m_quantity(item) : 0;
-    const int type = tmpl ? game::Equipment_Template_type(tmpl) : -1;
-    game::api->Log("blind: enemy %u panic check: item %p type %d state %d rounds %u", id, item, type, state, rounds);
-    if (!item || type != static_cast<int>(game::EQUIPMENT_FIREARM.Get()) ||
-        (state != kStateGuarded && state != kStateReadied) || rounds == 0) {
-        return false;
-    }
-
-    std::uniform_real_distribution<float> angle(0.0f, 2.0f * kPi);
-    const float panicMinM = std::min(g_settings.blindPanicMinM, g_settings.blindPanicMaxM);
-    const float panicMaxM = std::max(g_settings.blindPanicMinM, g_settings.blindPanicMaxM);
-    std::uniform_real_distribution<float> distance(panicMinM, panicMaxM);
-    std::uniform_real_distribution<float> height(0.3f, 1.5f);
-    const float a = angle(g_rng);
-    const float d = distance(g_rng);
-    game::Vector3 point{origin.x + std::cos(a) * d, origin.y + height(g_rng), origin.z + std::sin(a) * d};
-
-    const game::Vector3 eye{origin.x, origin.y + kServerEyeHeightM, origin.z};
-    game::Vector3 to{point.x - eye.x, point.y - eye.y, point.z - eye.z};
-    const float range = std::sqrt(to.x * to.x + to.z * to.z); // the game passes the 2D distance
-    const float length = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
-    if (length < 1e-3f) {
-        return false;
-    }
-    to.x /= length;
-    to.y /= length;
-    to.z /= length;
-    FirearmShoot shoot{};
-    shoot.targetDist = range;
-    shoot.targetRadius = kPointTargetRadiusM;
-    if (!BlindGame::FirearmFire(item, eye, to, shoot.targetDist, shoot.targetRadius, shoot)) {
-        game::api->Log("blind: enemy %u panic fire refused by the game (state %d rounds %u)", id, state, rounds);
-        return false;
-    }
-    *pointOut = point;
-    return true;
 }
 
 bool IsType(void* human, const dk2ml::Enum& type)
@@ -332,61 +102,22 @@ bool LooksAtLight(void* enemy, float toLightX, float toLightZ, float faceCos)
     return cosine >= faceCos;
 }
 
-constexpr int kEventHearCombat = 10; // AI::eEventType, the one a loud gunshot emits
-constexpr int kEventEquip = 7;       // AI::eEventSubtype::ST_EQUIPMENT
+} // namespace
 
-// A light on a turned back: feed the enemy the same event a loud gunshot gives (Normal Guy: becomeAlerted +
-// investigate), aimed at the light, once per exposure.
-void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& from, const game::Vector3& direction,
-               float halfWidthCos, float range, bool eyeHit, int now)
+std::mt19937& BlindRng()
 {
-    if (!BlindGame::CanAlertBack()) {
-        return;
-    }
-    const game::Vector3& origin = game::Entity_Common_m_origin(enemy);
-    game::Vector3 toBody{origin.x - from.x, origin.y + std::clamp(g_settings.blindBodyHeightM, 0.0f, 5.0f) - from.y,
-                         origin.z - from.z};
-    float bodyLength = std::sqrt(toBody.x * toBody.x + toBody.y * toBody.y + toBody.z * toBody.z);
-    if (bodyLength < 1e-3f ||
-        (!eyeHit && (bodyLength > range ||
-                     (toBody.x * direction.x + toBody.y * direction.y + toBody.z * direction.z) / bodyLength <
-                         halfWidthCos))) {
-        return; // the beam doesn't cover the body
-    }
-    const uint32_t id = game::Entity_Common_m_id(enemy);
-    Exposed& exposed = g_exposed[id];
-    const int gapMs = static_cast<int>(std::clamp(g_settings.blindSteadyGapS, 0.0f, 10.0f) * 1000.0f);
-    const bool newExposure = now < exposed.lastBackMs || now - exposed.lastBackMs > gapMs;
-    if (!newExposure) {
-        return;
-    }
-    game::Vector3 toBodyDir{toBody.x / bodyLength, toBody.y / bodyLength, toBody.z / bodyLength};
-    uint32_t visionBlock = static_cast<uint32_t>(game::COL_VISION_BLOCK.Get());
-    if (!game::GameCommon_HasLineOfSight(&from, &toBodyDir, kLosFovDeg, enemy, visionBlock, false)) {
-        return;
-    }
-    void* serverHuman = BlindGame::GetEntityHuman(server, id);
-    void* brain = serverHuman ? BlindGame::Human_m_pBrain(serverHuman) : nullptr;
-    if (!brain) {
-        return;
-    }
-    AwarenessEvent event{};
-    event.type = kEventHearCombat;
-    event.subType = kEventEquip;
-    event.emitterId = game::Entity_Common_m_id(trooper);
-    event.emitter = BlindGame::GetEntityHuman(server, event.emitterId);
-    event.location = from;
-    BlindGame::BrainAddEvent(brain, &event);
-    // Only a delivered alert counts as exposure: a blocked attempt is retried next frame instead of hiding the enemy
-    // from the alert for the whole steady gap.
-    exposed.lastBackMs = now;
-    const bool shouted = RollChance(g_settings.blindBackShout) &&
-                         PlayVoice(kBackShouts, static_cast<int>(std::size(kBackShouts)), exposed, now, id);
-    game::api->Log("blind: enemy %u alerted from behind by trooper %u%s", id, event.emitterId,
-                   shouted ? ", shouted" : "");
+    return g_rng;
 }
 
-} // namespace
+bool BlindRollChance(float percent)
+{
+    return percent > 0.0f && static_cast<int>(BlindRng()() % 100) < static_cast<int>(percent);
+}
+
+bool BlindInCooldown(int now, int lastMs, int cooldownMs)
+{
+    return now >= lastMs && now - lastMs < cooldownMs;
+}
 
 void Blind_Forget(void* human)
 {
@@ -400,44 +131,7 @@ void Blind_MissionStart()
     g_exposed.clear();
     g_glanceWindowMs = 0;
     g_glanceUsed = 0;
-    g_lastVoiceMs = -1000000;
-    g_lastVoiceTemplate = kSoundCount;
-    for (int i = 0; i < kSoundCount; ++i) {
-        if (void* entity = LiveEntity(g_soundEmitters[i])) {
-            game::Entity_Common_m_flags(entity) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
-        }
-        g_soundEmitters[i] = {};
-        g_soundEmitterFailed[i] = false;
-    }
-}
-
-// Called once per client frame: stops any voice emitter whose speaker has died or left the map.
-void Blind_SoundTick()
-{
-    if (!*game::g_pGameClient) {
-        return;
-    }
-    bool anyLive = false;
-    for (const SoundEmitterSlot& slot : g_soundEmitters) {
-        if (LiveEntity(slot)) {
-            anyLive = true;
-            break;
-        }
-    }
-    if (!anyLive) {
-        return;
-    }
-    for (SoundEmitterSlot& slot : g_soundEmitters) {
-        void* entity = LiveEntity(slot);
-        if (!entity) {
-            slot = {};
-            continue;
-        }
-        if (slot.sourceId != 0 && !IsHumanAlive(slot.sourceId)) {
-            game::Entity_Common_m_flags(entity) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
-            slot = {};
-        }
-    }
+    BlindVoice_MissionStart();
 }
 
 void Blind_LogStatus()
@@ -446,13 +140,15 @@ void Blind_LogStatus()
         game::api->Log("blind: off (server names missing: see the missing names above)");
         return;
     }
+    const float stackPct = std::clamp(g_settings.blindStackPct, 0.0f, 100.0f);
     game::api->Log("blind: ready (Light blinds %.2f s; eye hit full, strobe light in view %.0f%% as a glance; steady light "
-                   "dazzles once per exposure, strobe keeps re-dazzling%s; back alert %s; teammates %s%s)",
+                   "dazzles once per exposure, strobe keeps re-dazzling%s; back alert %s; teammates %s%s; extra light "
+                   "+%.0f%%)",
                    g_settings.blindS, GlanceFactor() * 100.0f,
                    BlindGame::GetEyePos ? "" : ", no GetEyePos: eye height estimated",
                    BlindGame::CanAlertBack() ? "ready" : "unavailable",
                    g_settings.blindTeammates ? "blinded" : "not blinded",
-                   g_settings.blindTeammates && g_settings.blindGoggles ? " (wear goggles)" : "");
+                   g_settings.blindTeammates && g_settings.blindGoggles ? " (wear goggles)" : "", stackPct);
 }
 
 void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& aim, const LightStyle& style,
@@ -498,6 +194,8 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
     const int minIntervalMs = static_cast<int>(std::clamp(g_settings.blindMinIntervalS, 0.0f, 10.0f) * 1000.0f);
     // While a target is already lit (adapted or inside the strobe refresh), LOS only needs an occasional recheck.
     const int losRecheckMs = std::clamp(exposureGapMs / 2, 20, 150);
+    const float stackPct = std::clamp(g_settings.blindStackPct, 0.0f, 100.0f);
+    const uint32_t trooperId = game::Entity_Common_m_id(human);
 
     game::EachHuman([&](void* enemy) {
         const bool isEnemy = IsType(enemy, game::HUMAN_BADGUY);
@@ -540,7 +238,7 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         const bool eyeHit = lateral2 <= eyeRadiusM * eyeRadiusM;
         if (!LooksAtLight(enemy, from.x - eye.x, from.z - eye.z, faceCos)) {
             if (isEnemy && g_settings.blindBackAlert) {
-                AlertBack(server, human, enemy, from, direction, halfWidthCos, range, eyeHit, now);
+                Blind_AlertBack(server, human, enemy, from, direction, halfWidthCos, range, eyeHit, now);
             }
             return true; // back or far side to the light: no dazzle
         }
@@ -578,8 +276,12 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
 
         const uint32_t id = game::Entity_Common_m_id(enemy);
         Exposed& exposed = g_exposed[id];
+        // Track this light while it covers the target (also in the refresh/adapted frames) so extra lights stack.
+        const int activeLights = RecordLightHit(exposed, trooperId, now);
+        const float stackMul = std::clamp(1.0f + static_cast<float>(activeLights - 1) * stackPct / 100.0f, 1.0f, 3.0f);
+        const int boostedMs = static_cast<int>(appliedMs * stackMul);
         const bool newExposure = now < exposed.lastLitMs || now - exposed.lastLitMs > exposureGapMs;
-        const int appliedRefreshMs = std::max(appliedMs / 2, minIntervalMs);
+        const int appliedRefreshMs = std::max(boostedMs / 2, minIntervalMs);
         const bool inRefresh = strobing && now >= exposed.lastStunMs && now - exposed.lastStunMs < appliedRefreshMs;
         const bool adapted = !strobing && !newExposure;
         game::Vector3 toEyeDirection{toEye.x / distance, toEye.y / distance, toEye.z / distance};
@@ -607,12 +309,15 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         if (!serverHuman) {
             return true;
         }
-        // Panic fire is off for now: PanicFire() below is kept, but not called (and has no setting in the menus).
-        const bool shouted = newExposure && RollChance(g_settings.blindShout) &&
-                             PlayVoice(kBlindCries, static_cast<int>(std::size(kBlindCries)), exposed, now, id);
-        BlindGame::CmdStun(serverHuman, appliedMs);
+        // Panic fire is off for now: PanicFire() lives in BlindPanic.cpp, but isn't called (and has no menu setting).
+        const bool shouted = newExposure && BlindRollChance(g_settings.blindShout) &&
+                             Blind_PlayVoice(BlindVoicePool::Cries, exposed, now, id);
+        BlindGame::CmdStun(serverHuman, boostedMs);
         if (BlindGame::CmdPinned) {
             BlindGame::CmdPinned(serverHuman); // pinned-down state on top of the stun
+        }
+        if (isEnemy) {
+            Blind_SurrenderAfterDazzle(enemy, serverHuman, id, newExposure);
         }
         exposed.lastStunMs = now;
         if (glance) {
@@ -620,11 +325,11 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
         }
         // One line per new exposure: strobe refreshes would otherwise log repeatedly for the same target.
         if (newExposure) {
-            game::api->Log("blind: trooper %u stunned %s %u for %.2f s (%.1f m, %s; eye offset %.2f m, %s%s%s)",
-                           game::Entity_Common_m_id(human), isEnemy ? "enemy" : "teammate", id,
-                           appliedMs / 1000.0f, distance, strobing ? "strobe" : "steady",
+            game::api->Log("blind: trooper %u stunned %s %u for %.2f s (%.1f m, %s; eye offset %.2f m, %s%s%s; %d lights x%.2f)",
+                           trooperId, isEnemy ? "enemy" : "teammate", id,
+                           boostedMs / 1000.0f, distance, strobing ? "strobe" : "steady",
                            std::sqrt(std::max(lateral2, 0.0f)), glance ? "glance" : "eye",
-                           shouted ? ", shouted" : "", BlindGame::CmdPinned ? ", pinned" : "");
+                           shouted ? ", shouted" : "", BlindGame::CmdPinned ? ", pinned" : "", activeLights, stackMul);
         }
         return true;
     });

@@ -17,6 +17,10 @@ add_library(${PROJECT_NAME} SHARED
     src/Plugin.cpp
     src/game/Game.cpp
     src/gameplay/Blind.cpp
+    src/gameplay/BlindAlertBack.cpp
+    src/gameplay/BlindPanic.cpp
+    src/gameplay/BlindSurrender.cpp
+    src/gameplay/BlindVoice.cpp
     src/lasers/Engagement.cpp
     src/lasers/Guns.cpp
     src/lasers/Lasers.cpp

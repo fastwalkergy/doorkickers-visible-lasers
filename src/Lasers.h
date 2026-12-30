@@ -73,6 +73,8 @@ constexpr Range kBlindRange{0.0f, 5.0f};    // s
 constexpr Range kPanicRange{0.0f, 100.0f};  // %
 constexpr Range kGlanceMaxRange{0.0f, 8.0f}; // targets per glance window; 0 = no limit
 constexpr Range kShoutRange{0.0f, 100.0f};  // %
+constexpr Range kAiSurrenderRange{0.0f, 100.0f}; // %
+constexpr Range kBlindStackRange{0.0f, 100.0f};  // % extra per extra light
 constexpr Range kGlancePctRange{0.0f, 100.0f};   // % of the eye-hit time
 constexpr Range kEyeRadiusRange{0.05f, 1.0f};    // m
 constexpr Range kFaceConeRange{10.0f, 180.0f};   // degrees
@@ -129,6 +131,8 @@ struct Settings {
     bool blindBackAlert = true; // a light on a turned back alerts the enemy (it investigates the light)
     float blindShout = 25.0f; // % chance a newly dazzled human plays a shout
     float blindBackShout = 45.0f; // % chance an enemy newly alerted by its lit back plays a shout
+    float blindAiSurrenderPct = 2.0f; // % chance a regular enemy blinded on a new exposure surrenders (HVT always does)
+    float blindStackPct = 50.0f;     // % extra blind time per extra light on the same target; 0 = off, total capped at 3x
     float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
     float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
     float blindFaceConeDeg = 60.0f;  // the human must look within this angle of the light; a turned back isn't blinded
