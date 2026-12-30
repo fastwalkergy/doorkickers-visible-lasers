@@ -127,7 +127,8 @@ struct Settings {
     bool blindTeammates = false; // also blind the player's own troopers; off: enemies only, like the flashbang
     bool blindGoggles = true; // teammates wear goggles: they ignore glances and take half the time from an eye hit
     bool blindBackAlert = true; // a light on a turned back alerts the enemy (it investigates the light)
-    float blindShout = 50.0f; // % chance a dazzled human shouts (voiceline) when the blind is applied
+    float blindShout = 50.0f; // % chance a dazzled human plays a shout when the blind is applied
+    float blindBackShout = 80.0f; // % chance an enemy alerted by its lit back plays a shout
     float blindGlancePct = 50.0f;    // glance (strobe in view, beam off the eyes) time, % of an eye hit's blind
     float blindEyeRadiusM = 0.3f;    // the beam passes within this of the eye point = eye hit
     float blindFaceConeDeg = 60.0f;  // the human must look within this angle of the light; a turned back isn't blinded

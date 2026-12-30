@@ -14,7 +14,7 @@
 [*][b]余光[/b]：频闪灯光出现在视野中但光束未命中眼睛时，会造成部分致盲，每次闪光窗口内限定目标数量。
 [*]墙体可阻挡，背对时不会被致盲；致盲时长随距离衰减（默认 2 米内满时长，射程边缘剩 40%）。
 [*][b]背身惊动[/b]：灯光照到背对的敌人时会惊动它，使其转身调查灯光来源（可在设置中关闭）。
-[*][b]喊叫[/b]：被致盲时有概率喊出台词（默认 50%）。
+[*][b]喊叫[/b]：正面被致盲时有概率播放英文惊叫（默认 50%）；背身被灯照到惊动时概率更高（默认 80%）；每次从两段语音中随机挑一段。
 [*][b]队友[/b]：默认关闭，灯光只致盲敌人；开启后可让队友佩戴护目镜，免疫余光且直射眼睛时长减半。
 [*][b]音效[/b]：灯光开关（快捷键/按钮）以及交战行为自动爆闪的开始与结束时都会播放开关提示音；持续频闪期间不会重复播放。
 [/list]
@@ -47,7 +47,7 @@ Shine a tactical light into an enemy&apos;s eyes and it applies the game&apos;s 
 [*][b]Glance[/b]: a strobing light seen in view without the beam on the eyes gives a share of the blind, limited to a few targets per flash window.
 [*]Walls block it, a turned back isn&apos;t blinded, and the blind shortens with distance (full duration within 2 m, 40% left at the light&apos;s range edge by default).
 [*][b]Back-lit alert[/b]: a light that covers an enemy&apos;s turned back alerts it and it turns to investigate the light (can be turned off in the settings).
-[*][b]Shout[/b]: a chance to shout a pinned-down voiceline when blinded (50% by default).
+[*][b]Shout[/b]: a chance to play one of two English shouts at random when blinded (50% by default), and a higher chance when alerted by a light on the turned back (80% by default).
 [*][b]Teammates[/b]: off by default, so the light only blinds enemies like the flashbang. If enabled, teammates can optionally wear goggles: they ignore glances and take half the time from a direct eye hit.
 [*][b]Sound[/b]: turning a light on or off (hotkey/button) and the Engagement behavior&apos;s automatic strobe starting and stopping each play a switch click; continuous strobing stays silent.
 [/list]

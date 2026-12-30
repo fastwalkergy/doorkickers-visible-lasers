@@ -226,6 +226,7 @@ void LoadSettings()
         s.blindGoggles = ReadInt(L"blindGoggles", s.blindGoggles) != 0;
         s.blindBackAlert = ReadInt(L"blindBackAlert", s.blindBackAlert) != 0;
         s.blindShout = ReadFloat(L"blindShout", s.blindShout, kShoutRange);
+        s.blindBackShout = ReadFloat(L"blindBackShout", s.blindBackShout, kShoutRange);
         s.blindGlancePct = ReadFloat(L"blindGlancePct", s.blindGlancePct, kGlancePctRange);
         s.blindEyeRadiusM = ReadFloat(L"blindEyeRadiusM", s.blindEyeRadiusM, kEyeRadiusRange);
         s.blindFaceConeDeg = ReadFloat(L"blindFaceConeDeg", s.blindFaceConeDeg, kFaceConeRange);
@@ -466,8 +467,13 @@ void AddOptions()
               "A light that covers an enemy's turned back alerts it: it turns and investigates the light; off: only a "
               "face hit dazzles it", &g_settings.blindBackAlert);
     AddOption(DK2ML_OPTION_FLOAT, "Shout chance",
-              "Percent chance that a dazzled human shouts (a voiceline) when the blind is applied; 0 = silent",
+              "Percent chance that a dazzled human plays a shout (one of two voice clips at random) when the blind is "
+              "applied; 0 = silent",
               &g_settings.blindShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
+    AddOption(DK2ML_OPTION_FLOAT, "Back-alert shout chance",
+              "Percent chance that an enemy alerted by a light on its turned back plays a shout (one of two voice clips "
+              "at random); 0 = silent",
+              &g_settings.blindBackShout, kShoutRange.min, kShoutRange.max, "%.0f %%");
     AddOption(DK2ML_OPTION_FLOAT, "Glance blind time",
               "A glance (strobe in view, beam off the eyes) lasts this percent of a direct eye hit's blind",
               &g_settings.blindGlancePct, kGlancePctRange.min, kGlancePctRange.max, "%.0f %%");
@@ -626,6 +632,7 @@ void Settings_Save()
     out.Int(L"blindGoggles", s.blindGoggles);
     out.Int(L"blindBackAlert", s.blindBackAlert);
     out.Float(L"blindShout", s.blindShout);
+    out.Float(L"blindBackShout", s.blindBackShout);
     out.Float(L"blindGlancePct", s.blindGlancePct);
     out.Float(L"blindEyeRadiusM", s.blindEyeRadiusM);
     out.Float(L"blindFaceConeDeg", s.blindFaceConeDeg);

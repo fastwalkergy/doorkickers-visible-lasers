@@ -18,7 +18,9 @@ namespace {
 constexpr float kPi = 3.14159265f;
 constexpr int kMinStunMs = 150;       // CmdStun does something else for durations <= 150
 constexpr float kLosFovDeg = 120.0f;  // HasLineOfSight also tests the angle: wide, the cone is tested here
-const char* const kShoutVoiceline = "VOX_AI_PINNED_DOWN"; // what the game plays for a pinned-down human
+// The two generated shouts in mod/entities/dk2ml_vlasers.xml: one is picked at random when a shout plays.
+constexpr int kShoutCount = 2;
+constexpr const char* kShoutTemplates[kShoutCount] = {"dk2ml_vlasers_shout_1", "dk2ml_vlasers_shout_2"};
 
 // What the server-side gun has to be in for a shot: the game's own shoot command only fires in these two states.
 constexpr int kStateGuarded = 3;            // eEquipmentState::FIREARM_STATE_GUARDED
@@ -72,13 +74,11 @@ class BlindGame {
         "?AddEvent@Brain@AI@@QEAAXAEBUsAwarenessEvent@2@@Z", dk2ml::Optional};
     static inline dk2ml::Field<void*> Human_m_pBrain{"Human_Server", "m_pBrain", dk2ml::Optional};
 
-    // Extras: the enemy's eye and look-at points (filled even when it returns false), the pinned-down state (status
-    // command 7, may shout on its own), and a client voiceline.
+    // Extras: the enemy's eye and look-at points (filled even when it returns false) and the pinned-down state (status
+    // command 7, may shout on its own).
     static inline dk2ml::Fn<bool(void*, game::Vector3*, game::Vector3*)> GetEyePos{
         "?GetEyePos@Human_Client@@QEBA_NAEAVVector3@@0@Z", dk2ml::Optional};
     static inline dk2ml::Fn<void(void*)> CmdPinned{"Human_Server::CmdPinned", dk2ml::Optional};
-    static inline dk2ml::Fn<void(void*, const char*, bool)> PlayVoiceline{"Human_Client::PlayVoiceline",
-                                                                            dk2ml::Optional};
 
     static bool CanStun() { return CmdStun && g_pGameServer && GetEntityHuman; }
     static bool CanPanicFire()
@@ -114,6 +114,57 @@ std::unordered_map<uint32_t, Exposed> g_exposed; // by enemy entity id, client g
 std::mt19937 g_rng{std::random_device{}()};
 int g_glanceWindowMs = 0; // start of the current glance budget window
 int g_glanceUsed = 0;     // glances applied in this window
+
+// Shout clips: one-shot runtime SoundEmitters from the mod's entity XML, one slot per clip. Only the latest emitter of
+// each clip is kept; if it is still alive on the next shout it is flagged for deletion, so shouts don't pile up.
+struct ShoutEmitter {
+    uint32_t id;
+    void* entity;
+};
+ShoutEmitter g_shoutEmitters[kShoutCount];
+bool g_shoutEmitterFailed[kShoutCount] = {};
+
+void* LiveEntity(const ShoutEmitter& piece)
+{
+    void* client = *game::g_pGameClient;
+    if (!client || piece.id == 0 || piece.id >= game::kEntityPoolSize) {
+        return nullptr;
+    }
+    void* const* pool = &dk2ml::At<void*>(client, game::GameCommon_m_entityPool.Offset());
+    return pool[piece.id] == piece.entity ? piece.entity : nullptr;
+}
+
+bool RollChance(float percent)
+{
+    return percent > 0.0f && static_cast<int>(g_rng() % 100) < static_cast<int>(percent);
+}
+
+// Client frame only. Returns false when the shout couldn't be created (e.g. the mod's sound data is missing).
+bool PlayShoutSound()
+{
+    void* client = *game::g_pGameClient;
+    if (!client || !game::SoundEmitter_Client_Init) {
+        return false;
+    }
+    const int index = static_cast<int>(g_rng() % kShoutCount);
+    if (g_shoutEmitterFailed[index]) {
+        return false;
+    }
+    if (void* previous = LiveEntity(g_shoutEmitters[index])) {
+        game::Entity_Common_m_flags(previous) |= static_cast<uint32_t>(game::EF_DELETE_ME.Get());
+    }
+    g_shoutEmitters[index] = {};
+    void* entity = game::GameClient_CreateRuntimeEntity(client, kShoutTemplates[index], nullptr, true);
+    if (!entity) {
+        g_shoutEmitterFailed[index] = true;
+        game::api->Log("couldn't create the \"%s\" sound emitter for a shout; no shout from it until the next mission",
+                       kShoutTemplates[index]);
+        return false;
+    }
+    game::SoundEmitter_Client_Init(entity);
+    g_shoutEmitters[index] = {game::Entity_Common_m_id(entity), entity};
+    return true;
+}
 
 float GlanceFactor()
 {
@@ -266,7 +317,9 @@ void AlertBack(void* server, void* trooper, void* enemy, const game::Vector3& fr
     event.emitter = BlindGame::GetEntityHuman(server, event.emitterId);
     event.location = from;
     BlindGame::BrainAddEvent(brain, &event);
-    game::api->Log("blind: enemy %u alerted from behind by trooper %u", id, event.emitterId);
+    const bool shouted = RollChance(g_settings.blindBackShout) && PlayShoutSound();
+    game::api->Log("blind: enemy %u alerted from behind by trooper %u%s", id, event.emitterId,
+                   shouted ? ", shouted" : "");
 }
 
 // Whether the light this frame is the Engagement behavior's strobe (same conditions as Lasers.cpp's Shown).
@@ -284,6 +337,10 @@ void Blind_MissionStart()
     g_exposed.clear();
     g_glanceWindowMs = 0;
     g_glanceUsed = 0;
+    for (int i = 0; i < kShoutCount; ++i) {
+        g_shoutEmitters[i] = {};
+        g_shoutEmitterFailed[i] = false;
+    }
 }
 
 void Blind_LogStatus()
@@ -425,12 +482,7 @@ void Blind_Update(void* human, const game::Vector3& from, const game::Vector3& a
             return true;
         }
         // Panic fire is off for now: PanicFire() below is kept, but not called (and has no setting in the menus).
-        const bool shouted = g_settings.blindShout > 0.0f && static_cast<int>(g_rng() % 100) <
-                                                           static_cast<int>(g_settings.blindShout) &&
-                             BlindGame::PlayVoiceline;
-        if (shouted) {
-            BlindGame::PlayVoiceline(enemy, kShoutVoiceline, false);
-        }
+        const bool shouted = RollChance(g_settings.blindShout) && PlayShoutSound();
         BlindGame::CmdStun(serverHuman, appliedMs);
         if (BlindGame::CmdPinned) {
             BlindGame::CmdPinned(serverHuman); // pinned-down state on top of the stun
